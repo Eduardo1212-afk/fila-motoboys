@@ -1,4 +1,4 @@
-import { PUSH_URL } from "./config.js";
+import { PUSH_URL } from "./config.js?v=7";
 import { desbloquearAudio, plim, manterTelaAcesa } from "./alarme.js";
 
 const $ = id => document.getElementById(id);
