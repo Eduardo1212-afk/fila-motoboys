@@ -9,7 +9,10 @@ const telas = ["tela-nome", "tela-fora", "tela-fila"];
 const mostrar = id => telas.forEach(t => $(t).classList.toggle("hidden", t !== id));
 const toast = (txt, ms = 3000) => { const t = $("toast"); t.textContent = txt; t.classList.remove("hidden"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.add("hidden"), ms); };
 const hora = ms => new Date(ms).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
-const status = t => { $("status-con").textContent = t; };
+const status = t => { $("status-con").textContent = t; log("status: " + t); };
+const DEBUG = location.search.includes("debug");
+function log(t) { if (!DEBUG) return; let d = $("dbg"); if (!d) { d = document.createElement("pre"); d.id = "dbg"; d.style.cssText = "white-space:pre-wrap;font-size:12px;padding:12px;color:#9f9"; document.body.append(d); } d.textContent += new Date().toLocaleTimeString() + " " + t + "\n"; }
+let tentativas = 0;
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => {});
 
@@ -41,6 +44,7 @@ function iniciarPeer() {
   peer.on("open", () => { status("Conectando ao balcão… (2/2)"); abrirConexao(); });
   peer.on("disconnected", () => { status("🔴 Reconectando…"); setTimeout(() => { if (peer && !peer.destroyed) peer.reconnect(); }, 1500); });
   peer.on("error", e => {
+    log("erro peer: " + e.type + " " + e.message);
     if (e.type === "peer-unavailable") { status("🟠 Tela do balcão fechada — aguardando…"); agendar(); }
     else if (e.type === "unavailable-id") { try { peer.destroy(); } catch (x) {} setTimeout(iniciarPeer, 500); }
     else if (["network", "server-error", "socket-error", "socket-closed"].includes(e.type)) {
@@ -59,10 +63,12 @@ function abrirConexao() {
   if (peer.disconnected) return;
   try { conn && conn.close(); } catch (e) {}
   const c = peer.connect("filamoto-" + codigo, { reliable: true });
-  conn = c;
-  abertoTimer = setTimeout(() => { if (!c.open) { try { c.close(); } catch (e) {} agendar(); } }, 9000);
+  conn = c; tentativas++;
+  if (tentativas > 1) status("Conectando ao balcão… (tentativa " + tentativas + ")");
+  setTimeout(() => { const pc = c.peerConnection; if (pc) { log("ice: " + pc.iceConnectionState); pc.addEventListener("iceconnectionstatechange", () => log("ice: " + pc.iceConnectionState)); pc.addEventListener("icecandidate", e => log("cand: " + (e.candidate ? e.candidate.type + " " + e.candidate.protocol : "fim"))); } else log("sem peerConnection"); }, 50);
+  abertoTimer = setTimeout(() => { if (!c.open) { log("timeout"); try { c.close(); } catch (e) {} agendar(); } }, 25000);
   c.on("open", () => {
-    clearTimeout(abertoTimer);
+    clearTimeout(abertoTimer); tentativas = 0;
     status("🟢 Conectado ao balcão");
     enviar({ t: "oi", nome });
     if (querEntrar && nome) { enviar({ t: "join", nome }); querEntrar = false; }
