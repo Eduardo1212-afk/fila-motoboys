@@ -125,7 +125,7 @@ function render() {
     $("ativar").classList.add("hidden");
     return;
   }
-  mostrar("tela-fila");
+  mostrar("tela-fila"); renderNotif();
   $("pos-name").textContent = nome + " · entrou às " + hora(st.entrouEm);
   if (st.pausado) {
     $("pos-badge").className = "badge pause"; $("pos-badge").textContent = "PAUSADO";
@@ -146,12 +146,40 @@ function render() {
   $("ativar").classList.toggle("hidden", audioPronto() || alarmeAtivo);
 }
 
+// ---------- Notificações (app minimizado) ----------
+const temNotif = "Notification" in window && "serviceWorker" in navigator;
+function pedirNotif() {
+  if (temNotif && Notification.permission === "default") {
+    try { Notification.requestPermission().then(render).catch(() => {}); } catch (e) {}
+  }
+}
+function avisarNotif() {
+  if (!temNotif || Notification.permission !== "granted") return;
+  navigator.serviceWorker.ready.then(reg => reg.showNotification("🛵 É A SUA VEZ!", {
+    body: (nome ? nome + ", v" : "V") + "á até o balcão agora.",
+    tag: "chamada", renotify: true, requireInteraction: true,
+    vibrate: [900, 250, 900, 250, 900, 250, 900],
+    icon: "icons/moto-192.png", badge: "icons/moto-192.png"
+  })).catch(() => {});
+}
+function fecharNotif() {
+  if (!temNotif) return;
+  navigator.serviceWorker.ready.then(reg => reg.getNotifications({ tag: "chamada" }))
+    .then(ns => ns.forEach(n => n.close())).catch(() => {});
+}
+function renderNotif() {
+  const perm = temNotif ? Notification.permission : "denied";
+  $("permitir-notif").classList.toggle("hidden", !temNotif || perm !== "default");
+  $("notif-bloq").classList.toggle("hidden", !temNotif || perm !== "denied");
+}
+$("permitir-notif").onclick = () => pedirNotif();
+
 // ---------- Nome ----------
 $("salvar-nome").onclick = () => {
   const n = $("nome").value.trim().replace(/\s+/g, " ").slice(0, 30);
   if (n.length < 2) return toast("Digite seu nome");
   nome = n; LS.set("mb_nome", n);
-  desbloquearAudio(); manterTelaAcesa();
+  desbloquearAudio(); manterTelaAcesa(); pedirNotif();
   if (!enviar({ t: "oi", nome })) {} // nome atualizado no balcão
   if (querEntrar && enviar({ t: "join", nome })) querEntrar = false;
   render();
@@ -159,9 +187,9 @@ $("salvar-nome").onclick = () => {
 $("nome").addEventListener("keydown", e => { if (e.key === "Enter") $("salvar-nome").click(); });
 $("trocar-nome").onclick = e => { e.preventDefault(); $("nome").value = nome; nome = ""; render(); };
 
-$("btn-ativar").onclick = async () => { await desbloquearAudio(); manterTelaAcesa(); render(); };
+$("btn-ativar").onclick = async () => { pedirNotif(); await desbloquearAudio(); manterTelaAcesa(); render(); };
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState !== "visible") return;
+  if (document.visibilityState !== "visible") { if (alarmeAtivo) avisarNotif(); return; }
   render();
   if (codigo && !(conn && conn.open)) abrirConexao();
 });
@@ -173,11 +201,13 @@ function abrirAlarme(em) {
   $("alarme-txt").textContent = (nome ? nome + ", v" : "V") + "á até o balcão agora";
   $("alarme").classList.remove("hidden");
   tocarAlarme();
+  if (document.visibilityState !== "visible") avisarNotif();
 }
 function fecharAlarme(confirmar) {
   if (!alarmeAtivo) return;
   alarmeAtivo = false; pararAlarme();
   $("alarme").classList.add("hidden");
+  fecharNotif();
   if (confirmar) { LS.set("mb_ack", String(alarmeEm)); enviar({ t: "ok", em: alarmeEm }); }
   render();
 }

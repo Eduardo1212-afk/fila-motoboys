@@ -1,5 +1,5 @@
 // Deixa o site instalável como app. Sempre busca a versão nova primeiro.
-const CACHE = "fila-v2";
+const CACHE = "fila-v3";
 self.addEventListener("install", e => self.skipWaiting());
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))));
@@ -11,4 +11,13 @@ self.addEventListener("fetch", e => {
   e.respondWith(fetch(e.request).then(r => {
     const c = r.clone(); caches.open(CACHE).then(x => x.put(e.request, c)).catch(() => {}); return r;
   }).catch(() => caches.match(e.request, { ignoreSearch: true })));
+});
+
+// Toque na notificação: abre o app
+self.addEventListener("notificationclick", e => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(cs => {
+    for (const c of cs) if ("focus" in c) return c.focus();
+    return self.clients.openWindow("./");
+  }));
 });

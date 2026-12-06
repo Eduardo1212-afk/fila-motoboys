@@ -47,6 +47,8 @@
     </div>
     <div class="stack" style="margin-top:16px">
       <p class="center muted">Deixe esta tela aberta. Quando for sua vez, o celular vai <b>tocar e vibrar</b>.</p>
+      <button class="btn yel small hidden" id="permitir-notif">🔔 Permitir avisos com o app minimizado</button>
+      <p class="center muted hidden" id="notif-bloq" style="font-size:15px">Avisos bloqueados. Para liberar: toque no cadeado ao lado do endereço → Permissões → Notificações → Permitir.</p>
       <button class="btn sec small" id="testar">🔊 Testar alarme</button>
       <button class="btn sec small" id="sair">Sair da fila</button>
     </div>
@@ -58,6 +60,7 @@
   <h2>Toque para ativar o alarme</h2>
   <p class="muted">Sem isso o celular não consegue tocar quando chamarem você.</p>
   <button class="btn yel" id="btn-ativar" style="max-width:420px">ATIVAR SOM E VIBRAÇÃO</button>
+  <p class="muted" style="font-size:15px">Se o celular perguntar sobre notificações, toque em <b>Permitir</b>.</p>
 </div>
 
 <div id="alarme" class="hidden">
@@ -70,6 +73,6 @@
 <div id="toast" class="hidden"></div>
 <script>window.addEventListener("error",e=>{var s=document.getElementById("status-con");if(s)s.textContent="⚠️ Erro: "+(e.message||"script")});window.addEventListener("unhandledrejection",e=>{var s=document.getElementById("status-con");if(s)s.textContent="⚠️ Erro: "+((e.reason&&e.reason.message)||e.reason)});</script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
-<script type="module" src="motoboy.js?v=4"></script>
+<script type="module" src="motoboy.js?v=5"></script>
 </body>
 </html>
