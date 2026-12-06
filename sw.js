@@ -1,5 +1,5 @@
 // Deixa o site instalável como app. Sempre busca a versão nova primeiro.
-const CACHE = "fila-v3";
+const CACHE = "fila-v4";
 self.addEventListener("install", e => self.skipWaiting());
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))));
@@ -19,5 +19,15 @@ self.addEventListener("notificationclick", e => {
   e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(cs => {
     for (const c of cs) if ("focus" in c) return c.focus();
     return self.clients.openWindow("./");
+  }));
+});
+
+// Aviso vindo do balcão (funciona com a tela bloqueada)
+self.addEventListener("push", e => {
+  e.waitUntil(self.registration.showNotification("🛵 É A SUA VEZ!", {
+    body: "Vá até o balcão agora. Toque para abrir.",
+    tag: "chamada", renotify: true, requireInteraction: true,
+    vibrate: [900, 250, 900, 250, 900, 250, 900, 250, 900],
+    icon: "icons/moto-192.png", badge: "icons/moto-192.png"
   }));
 });

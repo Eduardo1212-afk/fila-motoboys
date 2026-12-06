@@ -1,3 +1,4 @@
+import { PUSH_URL } from "./config.js";
 import { desbloquearAudio, audioPronto, tocarAlarme, pararAlarme, manterTelaAcesa } from "./alarme.js";
 
 const $ = id => document.getElementById(id);
@@ -71,6 +72,7 @@ function abrirConexao() {
     clearTimeout(abertoTimer); tentativas = 0;
     status("🟢 Conectado ao balcão");
     enviar({ t: "oi", nome });
+    if (pushEndpoint) enviar({ t: "push", endpoint: pushEndpoint }); else inscreverPush();
     if (querEntrar && nome) { enviar({ t: "join", nome }); querEntrar = false; }
   });
   c.on("data", receber);
@@ -150,8 +152,27 @@ function render() {
 const temNotif = "Notification" in window && "serviceWorker" in navigator;
 function pedirNotif() {
   if (temNotif && Notification.permission === "default") {
-    try { Notification.requestPermission().then(render).catch(() => {}); } catch (e) {}
-  }
+    try { Notification.requestPermission().then(() => { render(); inscreverPush(); }).catch(() => {}); } catch (e) {}
+  } else inscreverPush();
+}
+
+// Inscrição de push: deixa o balcão avisar mesmo com a tela bloqueada
+let pushEndpoint = "";
+const b64ToBytes = s => { s = s.replace(/-/g, "+").replace(/_/g, "/"); s += "=".repeat((4 - s.length % 4) % 4); return Uint8Array.from(atob(s), c => c.charCodeAt(0)); };
+const mesmos = (a, b) => a && b && a.byteLength === b.byteLength && new Uint8Array(a).every((x, i) => x === b[i]);
+async function inscreverPush() {
+  try {
+    if (!PUSH_URL || !temNotif || !("PushManager" in window) || Notification.permission !== "granted") return;
+    const reg = await navigator.serviceWorker.ready;
+    const { publicKey } = await fetch(PUSH_URL + "/key").then(r => r.json());
+    const chave = b64ToBytes(publicKey);
+    let sub = await reg.pushManager.getSubscription();
+    if (sub && !mesmos(sub.options && sub.options.applicationServerKey, chave)) { await sub.unsubscribe(); sub = null; }
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: chave });
+    pushEndpoint = sub.endpoint;
+    log("push ok");
+    enviar({ t: "push", endpoint: pushEndpoint });
+  } catch (e) { log("push erro: " + e.message); }
 }
 function avisarNotif() {
   if (!temNotif || Notification.permission !== "granted") return;

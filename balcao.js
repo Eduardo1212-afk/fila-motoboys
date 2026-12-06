@@ -1,3 +1,4 @@
+import { PUSH_URL } from "./config.js";
 import { desbloquearAudio, plim, manterTelaAcesa } from "./alarme.js";
 
 const $ = id => document.getElementById(id);
@@ -25,6 +26,7 @@ if (!CODE) { CODE = novoCodigo(); LS.set("bc_cod", CODE); }
 let S;
 try { S = JSON.parse(LS.get("bc_estado", "null")); } catch (e) { S = null; }
 if (!S || !Array.isArray(S.fila)) S = { fila: [], chamadas: {}, aoChamar: "remover" };
+if (!S.push) S.push = {};
 let somLigado = LS.get("bc_som", "1") !== "0";
 const salvar = () => LS.set("bc_estado", JSON.stringify(S));
 
@@ -74,6 +76,9 @@ function receber(c, m) {
     if (somLigado) plim();
   } else if (m.t === "sair") {
     if (item) { S.fila = S.fila.filter(x => x.id !== id); salvar(); render(); transmitir(); }
+  } else if (m.t === "push") {
+    const ep = typeof m.endpoint === "string" && m.endpoint.length < 1000 && m.endpoint.startsWith("https://") ? m.endpoint : "";
+    if (ep && S.push[id] !== ep) { S.push[id] = ep; salvar(); render(); }
   } else if (m.t === "ok") {
     const ch = S.chamadas[id];
     if (ch && ch.em === m.em) { ch.visto = true; salvar(); render(); }
@@ -123,7 +128,7 @@ function render() {
     li.append(el("div", "n", v.pausado ? "⏸" : String(n)));
     const info = el("div", "info");
     info.append(el("div", "nm", v.nome));
-    info.append(el("div", "hr", `Entrou ${hora(v.entrouEm)} · ${minutos(v.entrouEm)}${v.pausado ? " · PAUSADO" : ""}`));
+    info.append(el("div", "hr", `Entrou ${hora(v.entrouEm)} · ${minutos(v.entrouEm)}${v.pausado ? " · PAUSADO" : ""}${PUSH_URL ? (S.push[v.id] ? " · 🔔 aviso ligado" : " · 🔕 sem aviso c/ tela bloqueada") : ""}`));
     li.append(info);
     const ac = el("div", "acoes");
     const b1 = el("button", "ic call", "📣"); b1.title = "Chamar"; b1.onclick = () => chamar(v.id);
@@ -146,7 +151,7 @@ function render() {
     hr.append(c.visto ? el("span", "ok-visto", "✔ viu e está indo") : el("span", "", "⏳ aguardando ele confirmar"));
     info.append(hr); li.append(info);
     const b = el("button", "ic call", "🔁"); b.title = "Chamar de novo";
-    b.onclick = () => { c.em = Date.now(); c.visto = false; salvar(); render(); enviarEstado(id); toast("Chamando de novo…"); };
+    b.onclick = () => { c.em = Date.now(); c.visto = false; salvar(); render(); enviarEstado(id); mandarPush(id); toast("Chamando de novo…"); };
     const ac = el("div", "acoes"); ac.append(b); li.append(ac); uc.append(li);
   }
 
@@ -155,13 +160,22 @@ function render() {
 }
 setInterval(render, 30000);
 
+// ---------- Aviso com tela bloqueada (push) ----------
+function mandarPush(id) {
+  const ep = S.push[id];
+  if (!PUSH_URL || !ep) return;
+  fetch(PUSH_URL + "/push", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ endpoint: ep }) })
+    .then(r => r.json()).then(d => { if (d && d.expirou) { delete S.push[id]; salvar(); render(); } })
+    .catch(() => {});
+}
+
 // ---------- Ações ----------
 function chamar(id) {
   const v = S.fila.find(x => x.id === id); if (!v) return;
   S.chamadas[id] = { em: Date.now(), visto: false, nome: v.nome };
   if (S.aoChamar === "remover") S.fila = S.fila.filter(x => x.id !== id);
   else { v.ordem = Date.now(); v.pausado = false; }
-  salvar(); render(); transmitir();
+  salvar(); render(); transmitir(); mandarPush(id);
   toast(conexoes.get(id) && [...conexoes.get(id)].some(c => c.open) ? `📣 Chamando ${v.nome}…` : `📣 ${v.nome} chamado (celular dele está desconectado agora — vai tocar quando voltar)`, 4000);
 }
 $("chamar-proximo").onclick = () => { const p = ordenada().find(x => !x.pausado); if (p) chamar(p.id); };
