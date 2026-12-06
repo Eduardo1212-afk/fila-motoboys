@@ -135,24 +135,3 @@ dialog::backdrop{background:#000b}
   #print p{font-size:28px}
   #print .q svg{width:13cm;height:13cm}
 }
-
-/* ---------- Barra fixa do balcão (tablet em pé) ---------- */
-#barra{
-  position:fixed;left:0;right:0;bottom:0;z-index:20;background:#1d1714;
-  border-top:2px solid var(--yellow);box-shadow:0 -10px 30px #000a;
-  padding:10px 14px calc(12px + env(safe-area-inset-bottom));
-}
-#barra .btn.big{margin-top:10px;min-height:92px;font-size:32px;flex-direction:column;gap:0;line-height:1.1}
-#barra .btn.big .quem{display:block;font-size:20px;font-weight:700;opacity:.9}
-.exp-tit{font-size:14px;font-weight:900;letter-spacing:.06em;color:var(--yellow);margin:2px 2px 8px}
-.exp-lista{display:flex;gap:10px;overflow-x:auto;padding-bottom:4px;scroll-snap-type:x proximity}
-.rota{flex:none;scroll-snap-align:start;min-width:150px;max-width:220px;background:var(--card2);
-  border:2px solid var(--line);border-radius:16px;padding:10px 12px}
-.rota.pronta{border-color:var(--green)}
-.rota .r-nome{font-size:24px;font-weight:900;line-height:1.1}
-.rota .r-info{font-size:14px;color:var(--muted);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.rota .r-est{font-size:14px;font-weight:800;margin-top:2px}
-.rota.pronta .r-est{color:var(--green)}
-body.com-barra main{padding-bottom:300px}
-body.com-barra #chamar-proximo{display:none}
-@media print{#barra{display:none !important}}

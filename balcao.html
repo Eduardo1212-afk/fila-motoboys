@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest-balcao.json">
 <link rel="icon" href="icons/admin-192.png">
 <link rel="apple-touch-icon" href="icons/admin-192.png">
-<link rel="stylesheet" href="style.css?v=12">
+<link rel="stylesheet" href="style.css?v=3">
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
@@ -78,16 +78,8 @@
   <p><b>Motoboy:</b> aponte a câmera do celular<br>para entrar na fila 🛵</p>
 </div>
 
-<div id="barra">
-  <div id="expedicao" class="hidden">
-    <div class="exp-tit">ROTAS NA EXPEDIÇÃO <span id="exp-qtd"></span></div>
-    <div id="exp-lista" class="exp-lista"></div>
-  </div>
-  <button class="btn big" id="chamar-fixo">📣 CHAMAR PRÓXIMO</button>
-</div>
-
 <div id="toast" class="hidden"></div>
 <script>window.addEventListener("error",e=>{var s=document.getElementById("status-con");if(s)s.textContent="⚠️ Erro: "+(e.message||"script")});window.addEventListener("unhandledrejection",e=>{var s=document.getElementById("status-con");if(s)s.textContent="⚠️ Erro: "+((e.reason&&e.reason.message)||e.reason)});</script>
-<script type="module" src="balcao.js?v=11"></script>
+<script type="module" src="balcao.js?v=10"></script>
 </body>
 </html>
