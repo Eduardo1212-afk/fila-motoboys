@@ -1,0 +1,17 @@
+{
+  "id": "./?app=motoboy",
+  "name": "Fila dos Motoboys",
+  "short_name": "Fila Moto",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "portrait",
+  "background_color": "#171210",
+  "theme_color": "#171210",
+  "icons": [
+    {"src": "icons/moto-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icons/moto-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "icons/moto-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

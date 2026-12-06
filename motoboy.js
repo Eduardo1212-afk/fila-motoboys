@@ -1,0 +1,190 @@
+import { desbloquearAudio, audioPronto, tocarAlarme, pararAlarme, manterTelaAcesa } from "./alarme.js";
+
+const $ = id => document.getElementById(id);
+const LS = {
+  get(k, d = "") { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+};
+const telas = ["tela-nome", "tela-fora", "tela-fila"];
+const mostrar = id => telas.forEach(t => $(t).classList.toggle("hidden", t !== id));
+const toast = (txt, ms = 3000) => { const t = $("toast"); t.textContent = txt; t.classList.remove("hidden"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.add("hidden"), ms); };
+const hora = ms => new Date(ms).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+const status = t => { $("status-con").textContent = t; };
+
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => {});
+
+// Identidade do aparelho (impede entrar duas vezes)
+let meuId = LS.get("mb_id");
+if (!meuId) { meuId = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now()); LS.set("mb_id", meuId); }
+let nome = LS.get("mb_nome");
+let codigo = LS.get("mb_cod");
+let querEntrar = false;
+
+// Veio pelo QR Code? (link termina com #codigo)
+const h = location.hash.slice(1);
+if (/^[a-z0-9]{6,24}$/.test(h)) {
+  codigo = h; LS.set("mb_cod", h); querEntrar = true;
+  history.replaceState(null, "", location.pathname);
+}
+
+let st = null, alarmeAtivo = false, alarmeEm = 0;
+
+// ---------- Conexão com o balcão ----------
+let peer = null, conn = null, retry = null, abertoTimer = null;
+
+function iniciarPeer() {
+  if (!codigo) return;
+  if (typeof Peer === "undefined") { status("🔴 Sem internet"); setTimeout(iniciarPeer, 4000); return; }
+  peer = new Peer();
+  peer.on("open", () => abrirConexao());
+  peer.on("disconnected", () => { status("🔴 Reconectando…"); setTimeout(() => { if (peer && !peer.destroyed) peer.reconnect(); }, 1500); });
+  peer.on("error", e => {
+    if (e.type === "peer-unavailable") { status("🟠 Tela do balcão fechada — aguardando…"); agendar(); }
+    else if (["network", "server-error", "socket-error", "socket-closed"].includes(e.type)) {
+      status("🔴 Sem conexão — tentando…");
+      try { peer.destroy(); } catch (x) {}
+      setTimeout(iniciarPeer, 4000);
+    }
+  });
+}
+
+function agendar() { clearTimeout(retry); retry = setTimeout(abrirConexao, 3500); }
+
+function abrirConexao() {
+  clearTimeout(retry); clearTimeout(abertoTimer);
+  if (!peer || peer.destroyed) return iniciarPeer();
+  if (peer.disconnected) return;
+  try { conn && conn.close(); } catch (e) {}
+  const c = peer.connect("filamoto-" + codigo, { reliable: true });
+  conn = c;
+  abertoTimer = setTimeout(() => { if (!c.open) { try { c.close(); } catch (e) {} agendar(); } }, 9000);
+  c.on("open", () => {
+    clearTimeout(abertoTimer);
+    status("🟢 Conectado ao balcão");
+    enviar({ t: "oi", nome });
+    if (querEntrar && nome) { enviar({ t: "join", nome }); querEntrar = false; }
+  });
+  c.on("data", receber);
+  c.on("close", () => { if (conn === c) { status("🟠 Reconectando ao balcão…"); agendar(); } });
+  c.on("error", () => { if (conn === c) agendar(); });
+}
+
+function enviar(m) {
+  if (conn && conn.open) { try { conn.send({ ...m, id: meuId }); return true; } catch (e) {} }
+  return false;
+}
+
+function receber(m) {
+  if (!m || typeof m !== "object") return;
+  if (m.t === "aviso" && typeof m.txt === "string") toast(m.txt);
+  if (m.t === "st") {
+    st = m;
+    if (m.entrou) toast("Você entrou na fila! ✅");
+    const ack = Number(LS.get("mb_ack", "0"));
+    if (m.chamada && m.chamada > ack) abrirAlarme(m.chamada);
+    else if (alarmeAtivo && (!m.chamada || m.chamada <= ack)) fecharAlarme(false);
+    render();
+  }
+}
+
+// ---------- Tela ----------
+function render() {
+  if (!nome) return mostrar("tela-nome");
+  if (!codigo) {
+    mostrar("tela-fora"); $("fora-nome").textContent = nome;
+    $("fora-titulo").textContent = "Escaneie o QR Code";
+    $("fora-txt").textContent = "Aponte a câmera do celular para o QR Code do balcão.";
+    return;
+  }
+  if (!st) {
+    mostrar("tela-fila");
+    $("pos-badge").className = "badge"; $("pos-badge").textContent = "AGUARDE";
+    $("pos-num").textContent = "…";
+    $("pos-txt").textContent = "Conectando ao balcão…";
+    $("pos-name").textContent = nome;
+    return;
+  }
+  if (!st.emFila) {
+    mostrar("tela-fora"); $("fora-nome").textContent = nome;
+    if (st.chamada) {
+      $("fora-titulo").textContent = "Você foi chamado às " + hora(st.chamada);
+      $("fora-txt").textContent = "Quando voltar, escaneie o QR Code de novo para entrar na fila.";
+    } else {
+      $("fora-titulo").textContent = "Você não está na fila";
+      $("fora-txt").textContent = "Aponte a câmera do celular para o QR Code do balcão.";
+    }
+    $("ativar").classList.add("hidden");
+    return;
+  }
+  mostrar("tela-fila");
+  $("pos-name").textContent = nome + " · entrou às " + hora(st.entrouEm);
+  if (st.pausado) {
+    $("pos-badge").className = "badge pause"; $("pos-badge").textContent = "PAUSADO";
+    $("pos-num").textContent = "⏸";
+    $("pos-txt").textContent = "O balcão pausou você na fila";
+  } else {
+    const pos = st.pos;
+    $("pos-num").textContent = String(pos);
+    const sm = document.createElement("small"); sm.textContent = "º"; $("pos-num").append(sm);
+    if (pos === 1) {
+      $("pos-badge").className = "badge next"; $("pos-badge").textContent = "VOCÊ É O PRÓXIMO!";
+      $("pos-txt").textContent = "Você é o 1º da fila";
+    } else {
+      $("pos-badge").className = "badge"; $("pos-badge").textContent = "NA FILA";
+      $("pos-txt").textContent = `Você é o ${pos}º da fila · ${pos - 1} na sua frente`;
+    }
+  }
+  $("ativar").classList.toggle("hidden", audioPronto() || alarmeAtivo);
+}
+
+// ---------- Nome ----------
+$("salvar-nome").onclick = () => {
+  const n = $("nome").value.trim().replace(/\s+/g, " ").slice(0, 30);
+  if (n.length < 2) return toast("Digite seu nome");
+  nome = n; LS.set("mb_nome", n);
+  desbloquearAudio(); manterTelaAcesa();
+  if (!enviar({ t: "oi", nome })) {} // nome atualizado no balcão
+  if (querEntrar && enviar({ t: "join", nome })) querEntrar = false;
+  render();
+};
+$("nome").addEventListener("keydown", e => { if (e.key === "Enter") $("salvar-nome").click(); });
+$("trocar-nome").onclick = e => { e.preventDefault(); $("nome").value = nome; nome = ""; render(); };
+
+$("btn-ativar").onclick = async () => { await desbloquearAudio(); manterTelaAcesa(); render(); };
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible") return;
+  render();
+  if (codigo && !(conn && conn.open)) abrirConexao();
+});
+
+// ---------- Alarme ----------
+function abrirAlarme(em) {
+  if (alarmeAtivo && alarmeEm === em) return;
+  alarmeAtivo = true; alarmeEm = em;
+  $("alarme-txt").textContent = (nome ? nome + ", v" : "V") + "á até o balcão agora";
+  $("alarme").classList.remove("hidden");
+  tocarAlarme();
+}
+function fecharAlarme(confirmar) {
+  if (!alarmeAtivo) return;
+  alarmeAtivo = false; pararAlarme();
+  $("alarme").classList.add("hidden");
+  if (confirmar) { LS.set("mb_ack", String(alarmeEm)); enviar({ t: "ok", em: alarmeEm }); }
+  render();
+}
+$("btn-ok").onclick = () => fecharAlarme(true);
+
+$("testar").onclick = async () => {
+  await desbloquearAudio();
+  tocarAlarme(); toast("Testando… (3 segundos)");
+  setTimeout(pararAlarme, 3000);
+};
+let sairArmado = 0;
+$("sair").onclick = () => {
+  if (Date.now() - sairArmado > 3000) { sairArmado = Date.now(); $("sair").textContent = "Toque de novo para confirmar"; setTimeout(() => $("sair").textContent = "Sair da fila", 3000); return; }
+  if (!enviar({ t: "sair" })) toast("Sem conexão com o balcão");
+  $("sair").textContent = "Sair da fila";
+};
+
+render();
+iniciarPeer();

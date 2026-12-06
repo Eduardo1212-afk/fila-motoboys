@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#171210">
+<title>Fila dos Motoboys</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/moto-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <img src="icons/moto-192.png" alt="">
+  <div style="flex:1">
+    <h1>Fila dos Motoboys</h1>
+    <div class="sub" id="status-con">Conectando…</div>
+  </div>
+</header>
+
+<main>
+  <section id="tela-nome" class="card stack hidden">
+    <h2 style="font-size:28px">Bem-vindo! 🛵</h2>
+    <p class="muted">Coloque seu nome. É só na primeira vez.</p>
+    <div>
+      <label for="nome">Seu nome</label>
+      <input id="nome" maxlength="30" autocomplete="name" placeholder="Ex.: João">
+    </div>
+    <button class="btn" id="salvar-nome">ENTRAR NA FILA</button>
+  </section>
+
+  <section id="tela-fora" class="stack hidden">
+    <div class="card stack center">
+      <div style="font-size:64px">📷</div>
+      <h2 style="font-size:28px" id="fora-titulo">Você não está na fila</h2>
+      <p class="muted" id="fora-txt">Aponte a câmera do celular para o QR Code do balcão.</p>
+    </div>
+    <p class="center muted">Olá, <b id="fora-nome"></b> · <a href="#" id="trocar-nome" style="color:var(--yellow)">trocar nome</a></p>
+  </section>
+
+  <section id="tela-fila" class="hidden">
+    <div class="card pos-wrap">
+      <div id="pos-badge" class="badge">NA FILA</div>
+      <div class="pos-num" id="pos-num">–</div>
+      <div class="pos-txt" id="pos-txt">Entrando na fila…</div>
+      <div class="pos-name" id="pos-name"></div>
+    </div>
+    <div class="stack" style="margin-top:16px">
+      <p class="center muted">Deixe esta tela aberta. Quando for sua vez, o celular vai <b>tocar e vibrar</b>.</p>
+      <button class="btn sec small" id="testar">🔊 Testar alarme</button>
+      <button class="btn sec small" id="sair">Sair da fila</button>
+    </div>
+  </section>
+</main>
+
+<div id="ativar" class="hidden">
+  <div style="font-size:72px">🔔</div>
+  <h2>Toque para ativar o alarme</h2>
+  <p class="muted">Sem isso o celular não consegue tocar quando chamarem você.</p>
+  <button class="btn yel" id="btn-ativar" style="max-width:420px">ATIVAR SOM E VIBRAÇÃO</button>
+</div>
+
+<div id="alarme" class="hidden">
+  <div style="font-size:90px">🛵</div>
+  <h2>É A SUA VEZ!</h2>
+  <p id="alarme-txt">Vá até o balcão</p>
+  <button class="btn" id="btn-ok">ESTOU INDO ✔</button>
+</div>
+
+<div id="toast" class="hidden"></div>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script type="module" src="motoboy.js"></script>
+</body>
+</html>

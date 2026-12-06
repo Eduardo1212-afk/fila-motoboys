@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#171210">
+<title>Balcão · Fila dos Motoboys</title>
+<link rel="manifest" href="manifest-balcao.json">
+<link rel="icon" href="icons/admin-192.png">
+<link rel="apple-touch-icon" href="icons/admin-192.png">
+<link rel="stylesheet" href="style.css">
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+</head>
+<body>
+<header class="top">
+  <img src="icons/admin-192.png" alt="">
+  <div style="flex:1">
+    <h1 id="titulo">Balcão · Fila</h1>
+    <div class="sub" id="status-con">Conectando…</div>
+  </div>
+</header>
+
+<main>
+  <section id="tela-painel">
+    <div id="aviso-balcao" class="msg ok" style="margin-bottom:14px">📱 Deixe esta tela <b>aberta e ligada</b>: é ela que comanda a fila. Use sempre este mesmo aparelho.</div>
+    <div class="proximo" id="box-proximo">
+      <div class="tag">PRÓXIMO DA VEZ</div>
+      <div class="nome" id="prox-nome">—</div>
+      <div class="muted" id="prox-info"></div>
+      <button class="btn big" id="chamar-proximo">📣 CHAMAR PRÓXIMO</button>
+    </div>
+
+    <div class="secao"><h2>Fila <span id="qtd" class="muted"></span></h2></div>
+    <ul class="lista" id="lista"></ul>
+
+    <div class="secao"><h2>Chamados recentes</h2></div>
+    <ul class="lista chamados" id="chamados"></ul>
+
+    <div class="secao"><h2>Ao chamar alguém, ele…</h2></div>
+    <div class="toggle" id="modo">
+      <button data-v="remover">Sai da fila</button>
+      <button data-v="final">Vai pro final</button>
+    </div>
+
+    <div class="ferramentas">
+      <button class="btn sec small" id="ver-qr">🔳 QR Code</button>
+      <button class="btn sec small" id="limpar">🧹 Limpar fila</button>
+      <button class="btn sec small" id="som">🔔 Som: ligado</button>
+      <button class="btn sec small" id="tela-cheia">⛶ Tela cheia</button>
+    </div>
+  </section>
+</main>
+
+<dialog id="dlg-qr">
+  <div class="stack center">
+    <h2>QR Code de entrada</h2>
+    <div id="qrbox"></div>
+    <p class="muted" style="font-size:14px;word-break:break-all" id="qr-link"></p>
+    <button class="btn yel" id="imprimir">🖨️ Imprimir</button>
+    <button class="btn sec small" id="novo-qr">Gerar QR novo (invalida o antigo)</button>
+    <button class="btn sec small" id="fechar-qr">Fechar</button>
+  </div>
+</dialog>
+
+<dialog id="dlg-conf">
+  <div class="stack center">
+    <h2 id="conf-txt" style="font-size:22px"></h2>
+    <button class="btn" id="conf-sim">Sim</button>
+    <button class="btn sec small" id="conf-nao">Cancelar</button>
+  </div>
+</dialog>
+
+<div id="print">
+  <h1 id="print-titulo">Fila dos Motoboys</h1>
+  <div class="q" id="print-qr"></div>
+  <p><b>Motoboy:</b> aponte a câmera do celular<br>para entrar na fila 🛵</p>
+</div>
+
+<div id="toast" class="hidden"></div>
+<script type="module" src="balcao.js"></script>
+</body>
+</html>
