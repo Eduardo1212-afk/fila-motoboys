@@ -102,7 +102,8 @@ function estadoDe(id) {
     total: ativos.length,
     pausado: !!(item && item.pausado),
     entrouEm: item ? item.entrouEm : 0,
-    chamada: ch && Date.now() - ch.em < JANELA_CHAMADA ? ch.em : 0
+    chamada: ch && Date.now() - ch.em < JANELA_CHAMADA ? ch.em : 0,
+    rota: ch && ch.rota ? ch.rota : ""
   };
 }
 function enviarEstado(id, extra) { enviarPara(id, { ...estadoDe(id), ...(extra || {}) }); }
@@ -149,7 +150,7 @@ function render() {
     const li = el("li", "item");
     const info = el("div", "info");
     info.append(el("div", "nm", c.nome || "Motoboy"));
-    const hr = el("div", "hr", `Chamado ${hora(c.em)} · `);
+    const hr = el("div", "hr", `Chamado ${hora(c.em)}${c.rota ? " · rota " + c.rota : ""} · `);
     hr.append(c.visto ? el("span", "ok-visto", "✔ viu e está indo") : el("span", "", "⏳ aguardando ele confirmar"));
     info.append(hr); li.append(info);
     const b = el("button", "ic call", "🔁"); b.title = "Chamar de novo";
@@ -163,6 +164,8 @@ function render() {
     ss.textContent = suitOk === true ? "🔗 Suitable ligado: quem sair em rota sai da fila sozinho" : "⚠️ Suitable desligado (" + suitOk + ")";
   }
   document.querySelectorAll("#modo button").forEach(b => b.classList.toggle("on", b.dataset.v === S.aoChamar));
+  $("ligar-kds").textContent = kdsOk ? "🔗 KDS ligado: o botão da Expedição chama daqui" : "🔗 Ligar ao KDS";
+  if (typeof publicarFila === "function") publicarFila();
   $("som").textContent = somLigado ? "🔔 Som: ligado" : "🔕 Som: desligado";
 }
 setInterval(render, 30000);
@@ -221,10 +224,75 @@ function insistir(id, em, vez = 1) {
   }, 30000);
 }
 
+// ---------- Ligação com o KDS (botão Chamar entregador da Expedição) ----------
+const b64ToBytes = s => { s = s.replace(/-/g, "+").replace(/_/g, "/"); s += "=".repeat((4 - s.length % 4) % 4); return Uint8Array.from(atob(s), c => c.charCodeAt(0)); };
+const mesmos = (a, b) => a && b && a.byteLength === b.byteLength && new Uint8Array(a).every((x, i) => x === b[i]);
+let kdsOk = false;
+async function ligarKDS(senha, silencioso) {
+  if (!PUSH_URL || !senha) return false;
+  try {
+    if (!("serviceWorker" in navigator) || !("PushManager" in window)) throw new Error("este aparelho não recebe avisos do KDS (use o Chrome)");
+    if (Notification.permission === "default") await Notification.requestPermission();
+    if (Notification.permission !== "granted") throw new Error("as notificações estão bloqueadas neste navegador — libere nas permissões do site");
+    const reg = await navigator.serviceWorker.ready;
+    const { publicKey } = await fetch(PUSH_URL + "/key").then(r => r.json());
+    const chave = b64ToBytes(publicKey);
+    let sub = await reg.pushManager.getSubscription();
+    if (sub && !mesmos(sub.options && sub.options.applicationServerKey, chave)) { await sub.unsubscribe(); sub = null; }
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: chave });
+    const k = sub.toJSON().keys || {};
+    const r = await fetch(PUSH_URL + "/balcao/registrar", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token: senha, endpoint: sub.endpoint, p256dh: k.p256dh, auth: k.auth }) });
+    if (r.status === 401) throw new Error("senha errada");
+    if (!r.ok) throw new Error("o servidor respondeu " + r.status);
+    kdsOk = true; ultimaFila = ""; publicarFila(); render();
+    return true;
+  } catch (e) {
+    kdsOk = false; render();
+    if (!silencioso) { const m = $("kds-msg"); m.textContent = "Não consegui ligar: " + e.message; m.classList.remove("hidden"); }
+    return false;
+  }
+}
+$("ligar-kds").onclick = () => { $("kds-senha").value = LS.get("bc_token"); $("kds-msg").classList.add("hidden"); $("dlg-kds").showModal(); };
+$("kds-cancel").onclick = () => $("dlg-kds").close();
+$("kds-ok").onclick = async () => {
+  const senha = $("kds-senha").value.trim(); if (!senha) return;
+  LS.set("bc_token", senha);
+  if (await ligarKDS(senha, false)) { $("dlg-kds").close(); toast("🔗 Balcão ligado ao KDS", 3000); }
+};
+if (LS.get("bc_token") && "Notification" in window && Notification.permission === "granted") ligarKDS(LS.get("bc_token"), true);
+
+// pedido vindo do KDS (chega pelo aviso do servidor)
+const vistosKDS = new Set();
+if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", e => {
+  const d = e.data || {};
+  if (d.t !== "chamar" || vistosKDS.has(d.em)) return;
+  vistosKDS.add(d.em);
+  const rota = typeof d.rota === "string" ? d.rota.slice(0, 20) : "";
+  const p = ordenada().find(x => !x.pausado);
+  if (!p) { toast(`🍕 ${rota ? "Rota " + rota + " pronta" : "O KDS pediu entregador"}, mas a fila está vazia!`, 8000); if (somLigado) plim(); return; }
+  chamar(p.id, rota);
+  toast(`📣 KDS chamou ${p.nome}${rota ? " para a rota " + rota : ""}`, 6000);
+});
+
+// publica quem é o próximo (para o KDS mostrar). Só quando muda, no máximo a cada 15 s.
+let ultimaFila = "", filaT = null, filaEm = 0;
+function publicarFila() {
+  const senha = LS.get("bc_token"); if (!PUSH_URL || !senha || !kdsOk) return;
+  const ativos = ordenada().filter(x => !x.pausado);
+  const dados = { proximo: ativos[0] ? ativos[0].nome : "", total: ativos.length };
+  const j = JSON.stringify(dados); if (j === ultimaFila) return;
+  clearTimeout(filaT);
+  filaT = setTimeout(() => {
+    filaEm = Date.now(); ultimaFila = j;
+    fetch(PUSH_URL + "/balcao/fila", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: senha, ...dados }) }).catch(() => { ultimaFila = ""; });
+  }, Math.max(1000, 15000 - (Date.now() - filaEm)));
+}
+
 // ---------- Ações ----------
-function chamar(id) {
+function chamar(id, rota) {
   const v = S.fila.find(x => x.id === id); if (!v) return;
-  S.chamadas[id] = { em: Date.now(), visto: false, nome: v.nome };
+  S.chamadas[id] = { em: Date.now(), visto: false, nome: v.nome, rota: rota || "" };
   if (S.aoChamar === "remover") S.fila = S.fila.filter(x => x.id !== id);
   else { v.ordem = Date.now(); v.pausado = false; }
   salvar(); render(); transmitir(); mandarPush(id); insistir(id, S.chamadas[id].em);

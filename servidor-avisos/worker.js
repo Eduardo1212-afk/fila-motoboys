@@ -50,6 +50,85 @@ async function jwtVapid(aud, privada) {
   return head + "." + body + "." + b64url(sig);
 }
 
+// ---------- Push com mensagem (criptografado, RFC 8291) — usado para mandar comandos ao balcão ----------
+const b64dec = s => { s = String(s).replace(/-/g, "+").replace(/_/g, "/"); s += "=".repeat((4 - s.length % 4) % 4); return Uint8Array.from(atob(s), c => c.charCodeAt(0)); };
+const junta = (...partes) => { const n = partes.reduce((t, p) => t + p.length, 0), out = new Uint8Array(n); let o = 0; for (const p of partes){ out.set(p, o); o += p.length; } return out; };
+async function hkdf(salt, ikm, info, bytes) {
+  const k = await crypto.subtle.importKey("raw", ikm, "HKDF", false, ["deriveBits"]);
+  return new Uint8Array(await crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt, info }, k, bytes * 8));
+}
+async function cifrar(texto, p256dh, auth) {
+  const enc = new TextEncoder();
+  const uaPub = b64dec(p256dh), authSec = b64dec(auth);
+  const par = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
+  const asPub = new Uint8Array(await crypto.subtle.exportKey("raw", par.publicKey));
+  const uaKey = await crypto.subtle.importKey("raw", uaPub, { name: "ECDH", namedCurve: "P-256" }, false, []);
+  const shared = new Uint8Array(await crypto.subtle.deriveBits({ name: "ECDH", public: uaKey }, par.privateKey, 256));
+  const ikm = await hkdf(authSec, shared, junta(enc.encode("WebPush: info\0"), uaPub, asPub), 32);
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const cek = await hkdf(salt, ikm, enc.encode("Content-Encoding: aes128gcm\0"), 16);
+  const nonce = await hkdf(salt, ikm, enc.encode("Content-Encoding: nonce\0"), 12);
+  const chave = await crypto.subtle.importKey("raw", cek, "AES-GCM", false, ["encrypt"]);
+  const corpo = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: nonce }, chave, junta(enc.encode(texto), new Uint8Array([2]))));
+  const rs = new Uint8Array([0, 0, 16, 0]);   // 4096
+  return junta(salt, rs, new Uint8Array([asPub.length]), asPub, corpo);
+}
+async function pushComMensagem(env, sub, obj) {
+  const alvo = new URL(sub.endpoint);
+  const k = await chaves(env);
+  const jwt = await jwtVapid(alvo.origin, k.privada);
+  const corpo = await cifrar(JSON.stringify(obj), sub.p256dh, sub.auth);
+  return fetch(alvo.toString(), {
+    method: "POST",
+    headers: { "Authorization": `vapid t=${jwt}, k=${k.publica}`, "TTL": "60", "Urgency": "high",
+      "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream" },
+    body: corpo
+  });
+}
+const pushPermitido = u => { try { const x = new URL(u); return x.protocol === "https:" && SERVICOS_PUSH.some(h => x.hostname === h || x.hostname.endsWith("." + h)); } catch (e) { return false; } };
+
+// ---------- Conector do Claude (MCP) para o KDS chamar entregador ----------
+// Endereço do conector: https://<worker>/mcp/<FILA_TOKEN>   (FILA_TOKEN = segredo criado na Cloudflare)
+const FERRAMENTAS = [
+  { name: "chamar_entregador", description: "Chama o próximo entregador da fila do balcão (o celular dele toca). Opcional: o nome da rota que ele vai levar.",
+    inputSchema: { type: "object", properties: { rota: { type: "string", description: "Nome da rota, ex.: R6" } } } },
+  { name: "ver_fila", description: "Mostra quem é o próximo da fila do balcão e quantos estão esperando (pode ter até 1 minuto de atraso).",
+    inputSchema: { type: "object", properties: {} } }
+];
+async function mcpChamar(env, args) {
+  const reg = await env.FILA.get("balcao", "json");
+  if (!reg || !reg.endpoint) return { texto: "O balcão ainda não foi ligado ao KDS. No tablet do balcão, toque em 'Ligar ao KDS'.", erro: true };
+  const rota = String((args && args.rota) || "").slice(0, 20);
+  const r = await pushComMensagem(env, reg, { t: "chamar", rota, em: Date.now() });
+  if (r.status === 404 || r.status === 410) return { texto: "O aviso para o balcão expirou. No tablet do balcão, toque em 'Ligar ao KDS' de novo.", erro: true };
+  if (!r.ok) return { texto: "Não consegui avisar o balcão (código " + r.status + ").", erro: true };
+  return { texto: JSON.stringify({ ok: true, rota }) };
+}
+async function mcp(req, env) {
+  if (req.method !== "POST") return new Response(null, { status: 405, headers: { Allow: "POST" } });
+  let msg; try { msg = await req.json(); } catch (e) { return Response.json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "parse" } }, { status: 400 }); }
+  const um = async m => {
+    if (!m || m.id === undefined || m.id === null) return null;   // notificação: sem resposta
+    const ok = result => ({ jsonrpc: "2.0", id: m.id, result });
+    if (m.method === "initialize") return ok({ protocolVersion: (m.params && m.params.protocolVersion) || "2025-06-18",
+      capabilities: { tools: {} }, serverInfo: { name: "Fila Motoboys", version: "1.0.0" } });
+    if (m.method === "ping") return ok({});
+    if (m.method === "tools/list") return ok({ tools: FERRAMENTAS });
+    if (m.method === "tools/call") {
+      const nome = m.params && m.params.name, args = (m.params && m.params.arguments) || {};
+      let r;
+      if (nome === "chamar_entregador") r = await mcpChamar(env, args);
+      else if (nome === "ver_fila") { const f = await env.FILA.get("fila", "json"); r = { texto: JSON.stringify(f || { proximo: "", total: 0, em: 0 }) }; }
+      else return { jsonrpc: "2.0", id: m.id, error: { code: -32602, message: "ferramenta desconhecida" } };
+      return ok({ content: [{ type: "text", text: r.texto }], isError: !!r.erro });
+    }
+    return { jsonrpc: "2.0", id: m.id, error: { code: -32601, message: "método desconhecido" } };
+  };
+  const out = Array.isArray(msg) ? (await Promise.all(msg.map(um))).filter(Boolean) : await um(msg);
+  if (!out || (Array.isArray(out) && !out.length)) return new Response(null, { status: 202 });
+  return Response.json(out);
+}
+
 // ---------- Integração com o Suitable ----------
 // Precisa dos segredos SUITABLE_CLIENT_ID e SUITABLE_CLIENT_SECRET (Settings → Variables and Secrets).
 const SUITABLE = "https://api.suit.com.br";
@@ -107,6 +186,24 @@ export default {
     if (req.method === "OPTIONS") return new Response(null, { headers: cors });
     if (!env.FILA) return json({ erro: "KV FILA não está ligado ao Worker" }, 500);
     const url = new URL(req.url);
+
+    // Conector do Claude para o KDS
+    if (url.pathname.startsWith("/mcp/")) {
+      if (!env.FILA_TOKEN || url.pathname !== "/mcp/" + env.FILA_TOKEN) return new Response("não autorizado", { status: 401 });
+      return mcp(req, env);
+    }
+    // O balcão se registra para receber os pedidos do KDS, e publica quem é o próximo da fila
+    if (req.method === "POST" && (url.pathname === "/balcao/registrar" || url.pathname === "/balcao/fila")) {
+      let d; try { d = await req.json(); } catch (e) { return json({ erro: "json" }, 400); }
+      if (!env.FILA_TOKEN || d.token !== env.FILA_TOKEN) return json({ erro: "senha errada" }, 401);
+      if (url.pathname === "/balcao/registrar") {
+        if (!pushPermitido(d.endpoint) || typeof d.p256dh !== "string" || typeof d.auth !== "string") return json({ erro: "inscrição inválida" }, 400);
+        await env.FILA.put("balcao", JSON.stringify({ endpoint: d.endpoint, p256dh: d.p256dh, auth: d.auth, em: Date.now() }));
+        return json({ ok: true });
+      }
+      await env.FILA.put("fila", JSON.stringify({ proximo: String(d.proximo || "").slice(0, 30), total: Number(d.total) || 0, em: Date.now() }));
+      return json({ ok: true });
+    }
 
     if (req.method === "GET" && url.pathname === "/key") {
       const k = await chaves(env);

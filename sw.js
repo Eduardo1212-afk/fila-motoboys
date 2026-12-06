@@ -1,5 +1,5 @@
 // Deixa o site instalável como app. Sempre busca a versão nova primeiro.
-const CACHE = "fila-v5";
+const CACHE = "fila-v6";
 self.addEventListener("install", e => self.skipWaiting());
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))));
@@ -22,8 +22,20 @@ self.addEventListener("notificationclick", e => {
   }));
 });
 
-// Aviso vindo do balcão (funciona com a tela bloqueada)
+// Avisos que chegam pelo servidor (funcionam com a tela bloqueada)
 self.addEventListener("push", e => {
+  let d = null;
+  try { d = e.data ? e.data.json() : null; } catch (x) { d = null; }
+  if (d && d.t === "chamar") {
+    // pedido do KDS para o balcão: entrega à tela do balcão aberta
+    e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(cs => {
+      cs.forEach(c => c.postMessage(d));
+      const aberto = cs.some(c => c.url.includes("balcao") && c.visibilityState === "visible");
+      if (!aberto) return self.registration.showNotification("📣 KDS pediu entregador" + (d.rota ? " · rota " + d.rota : ""), {
+        body: "Abra a tela do balcão: ela precisa ficar aberta para chamar.", tag: "kds-" + d.em, icon: "icons/admin-192.png" });
+    }));
+    return;
+  }
   e.waitUntil(self.registration.showNotification("🛵 É A SUA VEZ!", {
     body: "Vá até o balcão agora. Toque para abrir.",
     tag: "chamada-" + Date.now(), requireInteraction: true, silent: false,

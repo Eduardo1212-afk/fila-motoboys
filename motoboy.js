@@ -262,7 +262,7 @@ document.addEventListener("visibilitychange", () => {
 function abrirAlarme(em) {
   if (alarmeAtivo && alarmeEm === em) return;
   alarmeAtivo = true; alarmeEm = em;
-  $("alarme-txt").textContent = (nome ? nome + ", v" : "V") + "á até o balcão agora";
+  $("alarme-txt").textContent = (nome ? nome + ", v" : "V") + "á até o balcão agora" + (st && st.rota ? " · Rota " + st.rota : "");
   $("alarme").classList.remove("hidden");
   tocarAlarme();
   if (document.visibilityState !== "visible") avisarNotif();

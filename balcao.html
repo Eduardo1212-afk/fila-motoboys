@@ -49,6 +49,7 @@
       <button class="btn sec small" id="limpar">🧹 Limpar fila</button>
       <button class="btn sec small" id="som">🔔 Som: ligado</button>
       <button class="btn sec small" id="tela-cheia">⛶ Tela cheia</button>
+      <button class="btn sec small" id="ligar-kds" style="grid-column:1/-1">🔗 Ligar ao KDS</button>
     </div>
   </section>
 </main>
@@ -72,6 +73,18 @@
   </div>
 </dialog>
 
+<dialog id="dlg-kds">
+  <div class="stack">
+    <h2 style="font-size:22px">Ligar ao KDS</h2>
+    <p class="muted" style="font-size:16px">Com isso, o botão <b>Chamar entregador</b> da tela de Expedição do KDS chama o próximo desta fila. Digite a senha do conector (a mesma do FILA_TOKEN na Cloudflare).</p>
+    <input id="kds-senha" type="password" autocomplete="off" placeholder="Senha">
+    <p class="muted" style="font-size:15px">Se o tablet perguntar sobre notificações, toque em <b>Permitir</b>: é por elas que o KDS fala com o balcão.</p>
+    <div id="kds-msg" class="msg hidden"></div>
+    <button class="btn" id="kds-ok">Ligar</button>
+    <button class="btn sec small" id="kds-cancel">Fechar</button>
+  </div>
+</dialog>
+
 <div id="print">
   <h1 id="print-titulo">Fila dos Motoboys</h1>
   <div class="q" id="print-qr"></div>
@@ -80,6 +93,6 @@
 
 <div id="toast" class="hidden"></div>
 <script>window.addEventListener("error",e=>{var s=document.getElementById("status-con");if(s)s.textContent="⚠️ Erro: "+(e.message||"script")});window.addEventListener("unhandledrejection",e=>{var s=document.getElementById("status-con");if(s)s.textContent="⚠️ Erro: "+((e.reason&&e.reason.message)||e.reason)});</script>
-<script type="module" src="balcao.js?v=13"></script>
+<script type="module" src="balcao.js?v=14"></script>
 </body>
 </html>
