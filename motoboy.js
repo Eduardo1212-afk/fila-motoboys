@@ -35,16 +35,19 @@ let peer = null, conn = null, retry = null, abertoTimer = null;
 function iniciarPeer() {
   if (!codigo) return;
   if (typeof Peer === "undefined") { status("🔴 Sem internet"); setTimeout(iniciarPeer, 4000); return; }
-  peer = new Peer();
-  peer.on("open", () => abrirConexao());
+  status("Conectando… (1/2)");
+  const pid = "filamoto-mb-" + meuId.replace(/[^a-zA-Z0-9]/g, "").slice(0, 16) + "-" + Math.random().toString(36).slice(2, 7);
+  peer = new Peer(pid);
+  peer.on("open", () => { status("Conectando ao balcão… (2/2)"); abrirConexao(); });
   peer.on("disconnected", () => { status("🔴 Reconectando…"); setTimeout(() => { if (peer && !peer.destroyed) peer.reconnect(); }, 1500); });
   peer.on("error", e => {
     if (e.type === "peer-unavailable") { status("🟠 Tela do balcão fechada — aguardando…"); agendar(); }
+    else if (e.type === "unavailable-id") { try { peer.destroy(); } catch (x) {} setTimeout(iniciarPeer, 500); }
     else if (["network", "server-error", "socket-error", "socket-closed"].includes(e.type)) {
       status("🔴 Sem conexão — tentando…");
       try { peer.destroy(); } catch (x) {}
       setTimeout(iniciarPeer, 4000);
-    }
+    } else status("🔴 Erro: " + e.type);
   });
 }
 
