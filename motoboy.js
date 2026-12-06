@@ -21,6 +21,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
 let meuId = LS.get("mb_id");
 if (!meuId) { meuId = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now()); LS.set("mb_id", meuId); }
 let nome = LS.get("mb_nome");
+let sid = Number(LS.get("mb_sid", "0")) || 0; // id do entregador no Suitable
 let codigo = LS.get("mb_cod");
 let querEntrar = false;
 
@@ -86,7 +87,7 @@ function abrirConexao() {
 }
 
 function enviar(m) {
-  if (conn && conn.open) { try { conn.send({ ...m, id: meuId }); return true; } catch (e) {} }
+  if (conn && conn.open) { try { conn.send({ ...m, id: meuId, sid }); return true; } catch (e) {} }
   return false;
 }
 
@@ -204,14 +205,51 @@ $("permitir-notif").onclick = () => pedirNotif();
 $("salvar-nome").onclick = () => {
   const n = $("nome").value.trim().replace(/\s+/g, " ").slice(0, 30);
   if (n.length < 2) return toast("Digite seu nome");
-  nome = n; LS.set("mb_nome", n);
+  nome = n; LS.set("mb_nome", n); sid = 0; LS.set("mb_sid", "0"); LS.set("mb_semsid", "1");
   desbloquearAudio(); manterTelaAcesa(); pedirNotif();
   if (!enviar({ t: "oi", nome })) {} // nome atualizado no balcão
   if (querEntrar && enviar({ t: "join", nome })) querEntrar = false;
   render();
 };
+// ---------- Escolher o nome na lista do Suitable ----------
+let listaSuit = null, mostrarManual = false;
+async function carregarSuitable() {
+  if (!PUSH_URL) return;
+  try {
+    const d = await fetch(PUSH_URL + "/suitable/motoboys").then(r => r.ok ? r.json() : null);
+    if (!d || !Array.isArray(d.motoboys) || !d.motoboys.length) return;
+    listaSuit = d.motoboys.slice().sort((a, b) => String(a.nome).localeCompare(String(b.nome), "pt-BR"));
+    // Quem já tinha nome mas ainda não escolheu no Suitable: pede pra escolher uma vez
+    if (nome && !sid && LS.get("mb_semsid") !== "1") nome = "";
+    desenharLista(); render();
+  } catch (e) {}
+}
+function desenharLista() {
+  const usarLista = listaSuit && !mostrarManual;
+  $("escolher-suit").classList.toggle("hidden", !usarLista);
+  $("nome-manual").classList.toggle("hidden", !!usarLista);
+  if (!usarLista) return;
+  const box = $("lista-suit"); box.innerHTML = "";
+  for (const m of listaSuit) {
+    const b = document.createElement("button");
+    const repetido = listaSuit.filter(x => x.nome === m.nome).length > 1;
+    b.className = "btn sec small"; b.textContent = repetido ? `${m.nome} (nº ${m.id})` : m.nome;
+    b.onclick = () => {
+      nome = String(m.nome).slice(0, 30); sid = Number(m.id) || 0;
+      LS.set("mb_nome", nome); LS.set("mb_sid", String(sid)); LS.set("mb_semsid", "0");
+      desbloquearAudio(); manterTelaAcesa(); pedirNotif();
+      enviar({ t: "oi", nome });
+      if (querEntrar && enviar({ t: "join", nome })) querEntrar = false;
+      render();
+    };
+    box.append(b);
+  }
+}
+$("nao-estou").onclick = e => { e.preventDefault(); mostrarManual = true; desenharLista(); };
+carregarSuitable();
+
 $("nome").addEventListener("keydown", e => { if (e.key === "Enter") $("salvar-nome").click(); });
-$("trocar-nome").onclick = e => { e.preventDefault(); $("nome").value = nome; nome = ""; render(); };
+$("trocar-nome").onclick = e => { e.preventDefault(); $("nome").value = nome; nome = ""; mostrarManual = false; desenharLista(); render(); };
 
 $("btn-ativar").onclick = async () => { pedirNotif(); await desbloquearAudio(); manterTelaAcesa(); render(); };
 document.addEventListener("visibilitychange", () => {

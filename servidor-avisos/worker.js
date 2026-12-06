@@ -50,6 +50,58 @@ async function jwtVapid(aud, privada) {
   return head + "." + body + "." + b64url(sig);
 }
 
+// ---------- Integração com o Suitable ----------
+// Precisa dos segredos SUITABLE_CLIENT_ID e SUITABLE_CLIENT_SECRET (Settings → Variables and Secrets).
+const SUITABLE = "https://api.suit.com.br";
+let tokenSuitable = null, tokenExpira = 0;
+async function suitableToken(env) {
+  if (tokenSuitable && Date.now() < tokenExpira - 60000) return tokenSuitable;
+  const r = await fetch(SUITABLE + "/api/auth/token/", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "Authorization": "Basic " + btoa(env.SUITABLE_CLIENT_ID + ":" + env.SUITABLE_CLIENT_SECRET)
+    },
+    body: "grant_type=client_credentials"
+  });
+  if (!r.ok) throw new Error("token " + r.status);
+  const d = await r.json();
+  tokenSuitable = d.access_token;
+  tokenExpira = Date.now() + (Number(d.expires_in) || 3600) * 1000;
+  return tokenSuitable;
+}
+async function suitableGet(env, caminho) {
+  let t = await suitableToken(env);
+  let r = await fetch(SUITABLE + caminho, { headers: { Authorization: "Bearer " + t } });
+  if (r.status === 401) { tokenSuitable = null; t = await suitableToken(env); r = await fetch(SUITABLE + caminho, { headers: { Authorization: "Bearer " + t } }); }
+  if (!r.ok) throw new Error("api " + r.status);
+  return r.json();
+}
+// Horários do Suitable vêm sem fuso (horário de Brasília)
+const quando = s => s ? Date.parse(/[zZ]|[+-]\d\d:?\d\d$/.test(s) ? s : s + "-03:00") : 0;
+
+let cacheMotoboys = null, cacheMotoboysEm = 0, cacheRotas = null, cacheRotasEm = 0;
+async function motoboysSuitable(env) {
+  if (cacheMotoboys && Date.now() - cacheMotoboysEm < 5 * 60000) return cacheMotoboys;
+  const d = await suitableGet(env, "/api/motoboy/list?active=true&page_size=100");
+  cacheMotoboys = (d.results || []).map(m => ({ id: m.id, nome: m.name }));
+  cacheMotoboysEm = Date.now();
+  return cacheMotoboys;
+}
+async function rotasAtivas(env) {
+  if (cacheRotas && Date.now() - cacheRotasEm < 15000) return cacheRotas;
+  const lista = [];
+  for (let p = 1; p <= 3; p++) {
+    const d = await suitableGet(env, `/api/route/list?status=dispatched&page_size=100&page=${p}`);
+    for (const r of d.results || []) {
+      if (r.motoboy && r.motoboy.id) lista.push({ motoboy: r.motoboy.id, nome: r.motoboy.name, rota: r.name, saiu: quando(r.dispatched_at) });
+    }
+    if (!d.results || d.results.length < 100) break;
+  }
+  cacheRotas = lista; cacheRotasEm = Date.now();
+  return lista;
+}
+
 export default {
   async fetch(req, env) {
     if (req.method === "OPTIONS") return new Response(null, { headers: cors });
@@ -83,6 +135,15 @@ export default {
       });
       // 404/410 = inscrição expirou (o motoboy precisa abrir o app de novo)
       return json({ status: r.status, expirou: r.status === 404 || r.status === 410 }, r.ok ? 200 : 502);
+    }
+
+    if (req.method === "GET" && url.pathname.startsWith("/suitable/")) {
+      if (!env.SUITABLE_CLIENT_ID || !env.SUITABLE_CLIENT_SECRET) return json({ erro: "Suitable não configurado" }, 503);
+      try {
+        if (url.pathname === "/suitable/motoboys") return json({ motoboys: await motoboysSuitable(env) });
+        if (url.pathname === "/suitable/rotas") return json({ rotas: await rotasAtivas(env), agora: Date.now() });
+      } catch (e) { return json({ erro: "Suitable: " + e.message }, 502); }
+      return json({ erro: "rota" }, 404);
     }
 
     if (url.pathname === "/") return new Response("Fila dos Motoboys — servidor de avisos OK", { headers: cors });

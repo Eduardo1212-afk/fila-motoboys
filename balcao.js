@@ -63,6 +63,8 @@ function receber(c, m) {
   conexoes.get(id).add(c);
   const item = S.fila.find(x => x.id === id);
   const nome = limparNome(m.nome);
+  const sid = Number.isInteger(m.sid) && m.sid > 0 ? m.sid : 0;
+  if (item && sid && item.sid !== sid) { item.sid = sid; salvar(); }
 
   if (m.t === "oi") {
     if (item && nome && item.nome !== nome) { item.nome = nome; salvar(); render(); }
@@ -71,7 +73,7 @@ function receber(c, m) {
     if (!nome) return;
     if (item) { enviarPara(id, { t: "aviso", txt: "Você já está na fila 👍" }); enviarEstado(id); return; }
     const agora = Date.now();
-    S.fila.push({ id, nome, entrouEm: agora, ordem: agora, pausado: false });
+    S.fila.push({ id, nome, sid, entrouEm: agora, ordem: agora, pausado: false });
     salvar(); render(); transmitir(id);
     if (somLigado) plim();
   } else if (m.t === "sair") {
@@ -155,6 +157,11 @@ function render() {
     const ac = el("div", "acoes"); ac.append(b); li.append(ac); uc.append(li);
   }
 
+  const ss = $("suit-status");
+  if (ss) {
+    ss.classList.toggle("hidden", suitOk === null);
+    ss.textContent = suitOk === true ? "🔗 Suitable ligado: quem sair em rota sai da fila sozinho" : "⚠️ Suitable desligado (" + suitOk + ")";
+  }
   document.querySelectorAll("#modo button").forEach(b => b.classList.toggle("on", b.dataset.v === S.aoChamar));
   $("som").textContent = somLigado ? "🔔 Som: ligado" : "🔕 Som: desligado";
 }
@@ -171,6 +178,38 @@ function mandarPush(id) {
     })
     .catch(() => toast("⚠️ Não consegui falar com o servidor de avisos", 4000));
 }
+
+// ---------- Suitable: quem sai em rota sai da fila ----------
+const normal = t => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toUpperCase();
+let suitOk = null;
+async function checarRotas() {
+  if (!PUSH_URL) return;
+  try {
+    const r = await fetch(PUSH_URL + "/suitable/rotas");
+    const d = await r.json();
+    if (!r.ok || !Array.isArray(d.rotas)) { suitOk = d && d.erro ? d.erro : "erro " + r.status; render(); return; }
+    suitOk = true;
+    const sairam = [];
+    for (const v of [...S.fila]) {
+      // por id do Suitable; sem id, pelo nome (só se for único)
+      let rotas = v.sid ? d.rotas.filter(x => x.motoboy === v.sid) : d.rotas.filter(x => normal(x.nome) === normal(v.nome));
+      if (!v.sid && new Set(rotas.map(x => x.motoboy)).size !== 1) rotas = [];
+      // só conta rota que saiu DEPOIS que ele entrou na fila (ignora rota antiga esquecida aberta)
+      const rota = rotas.find(x => x.saiu && x.saiu > v.entrouEm - 60000);
+      if (rota) sairam.push([v, rota]);
+    }
+    if (sairam.length) {
+      for (const [v, rota] of sairam) {
+        S.fila = S.fila.filter(x => x.id !== v.id);
+        enviarPara(v.id, { t: "aviso", txt: `🛵 Você saiu da fila: rota ${rota.rota} no Suitable. Boa entrega!` });
+        toast(`🛵 ${v.nome} saiu da fila (rota ${rota.rota} no Suitable)`, 5000);
+      }
+      salvar(); render(); transmitir();
+    } else render();
+  } catch (e) { suitOk = "sem conexão"; render(); }
+}
+setInterval(checarRotas, 20000);
+setTimeout(checarRotas, 2000);
 
 // Repete o aviso a cada 30 s (até 3 vezes) enquanto o motoboy não confirmar
 function insistir(id, em, vez = 1) {

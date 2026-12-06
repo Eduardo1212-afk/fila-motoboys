@@ -34,12 +34,19 @@
   </section>
   <section id="tela-nome" class="card stack hidden">
     <h2 style="font-size:28px">Bem-vindo! 🛵</h2>
-    <p class="muted">Coloque seu nome. É só na primeira vez.</p>
-    <div>
-      <label for="nome">Seu nome</label>
-      <input id="nome" maxlength="30" autocomplete="name" placeholder="Ex.: João">
+    <div id="escolher-suit" class="stack hidden">
+      <p class="muted">Quem é você? Toque no seu nome. É só na primeira vez.</p>
+      <div id="lista-suit" style="display:grid;grid-template-columns:1fr 1fr;gap:10px"></div>
+      <a href="#" id="nao-estou" style="color:var(--yellow);display:block;text-align:center">Meu nome não está na lista</a>
     </div>
-    <button class="btn" id="salvar-nome">ENTRAR NA FILA</button>
+    <div id="nome-manual" class="stack">
+      <p class="muted">Coloque seu nome. É só na primeira vez.</p>
+      <div>
+        <label for="nome">Seu nome</label>
+        <input id="nome" maxlength="30" autocomplete="name" placeholder="Ex.: João">
+      </div>
+      <button class="btn" id="salvar-nome">ENTRAR NA FILA</button>
+    </div>
   </section>
 
   <section id="tela-fora" class="stack hidden">
@@ -93,6 +100,6 @@
 <div id="toast" class="hidden"></div>
 <script>window.addEventListener("error",e=>{var s=document.getElementById("status-con");if(s)s.textContent="⚠️ Erro: "+(e.message||"script")});window.addEventListener("unhandledrejection",e=>{var s=document.getElementById("status-con");if(s)s.textContent="⚠️ Erro: "+((e.reason&&e.reason.message)||e.reason)});</script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
-<script type="module" src="motoboy.js?v=9"></script>
+<script type="module" src="motoboy.js?v=10"></script>
 </body>
 </html>

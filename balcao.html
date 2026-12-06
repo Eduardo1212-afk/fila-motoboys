@@ -32,6 +32,7 @@
     </div>
 
     <div class="secao"><h2>Fila <span id="qtd" class="muted"></span></h2></div>
+    <p id="suit-status" class="muted hidden" style="margin:-4px 4px 10px;font-size:15px"></p>
     <ul class="lista" id="lista"></ul>
 
     <div class="secao"><h2>Chamados recentes</h2></div>
@@ -79,6 +80,6 @@
 
 <div id="toast" class="hidden"></div>
 <script>window.addEventListener("error",e=>{var s=document.getElementById("status-con");if(s)s.textContent="⚠️ Erro: "+(e.message||"script")});window.addEventListener("unhandledrejection",e=>{var s=document.getElementById("status-con");if(s)s.textContent="⚠️ Erro: "+((e.reason&&e.reason.message)||e.reason)});</script>
-<script type="module" src="balcao.js?v=9"></script>
+<script type="module" src="balcao.js?v=10"></script>
 </body>
 </html>
