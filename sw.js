@@ -1,5 +1,5 @@
 // Deixa o site instalável como app. Sempre busca a versão nova primeiro.
-const CACHE = "fila-v4";
+const CACHE = "fila-v5";
 self.addEventListener("install", e => self.skipWaiting());
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))));
@@ -26,7 +26,7 @@ self.addEventListener("notificationclick", e => {
 self.addEventListener("push", e => {
   e.waitUntil(self.registration.showNotification("🛵 É A SUA VEZ!", {
     body: "Vá até o balcão agora. Toque para abrir.",
-    tag: "chamada", renotify: true, requireInteraction: true,
+    tag: "chamada-" + Date.now(), requireInteraction: true, silent: false,
     vibrate: [900, 250, 900, 250, 900, 250, 900, 250, 900],
     icon: "icons/moto-192.png", badge: "icons/moto-192.png"
   }));

@@ -183,14 +183,14 @@ function avisarNotif() {
   if (!temNotif || Notification.permission !== "granted") return;
   navigator.serviceWorker.ready.then(reg => reg.showNotification("🛵 É A SUA VEZ!", {
     body: (nome ? nome + ", v" : "V") + "á até o balcão agora.",
-    tag: "chamada", renotify: true, requireInteraction: true,
+    tag: "chamada-" + Date.now(), requireInteraction: true, silent: false,
     vibrate: [900, 250, 900, 250, 900, 250, 900],
     icon: "icons/moto-192.png", badge: "icons/moto-192.png"
   })).catch(() => {});
 }
 function fecharNotif() {
   if (!temNotif) return;
-  navigator.serviceWorker.ready.then(reg => reg.getNotifications({ tag: "chamada" }))
+  navigator.serviceWorker.ready.then(reg => reg.getNotifications())
     .then(ns => ns.forEach(n => n.close())).catch(() => {});
 }
 function renderNotif() {
@@ -238,6 +238,15 @@ function fecharAlarme(confirmar) {
   render();
 }
 $("btn-ok").onclick = () => fecharAlarme(true);
+// iPhone: ao voltar do bloqueio o som fica "travado" até um toque — qualquer toque na tela religa a sirene
+async function religarSirene() {
+  if (!alarmeAtivo) return;
+  const antes = audioPronto();
+  await desbloquearAudio();
+  if (!antes && audioPronto()) tocarAlarme();
+}
+$("alarme").addEventListener("pointerdown", e => { if (e.target.id !== "btn-ok") religarSirene(); });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") religarSirene(); });
 
 $("testar").onclick = async () => {
   await desbloquearAudio();

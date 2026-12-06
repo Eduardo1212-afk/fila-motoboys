@@ -151,7 +151,7 @@ function render() {
     hr.append(c.visto ? el("span", "ok-visto", "✔ viu e está indo") : el("span", "", "⏳ aguardando ele confirmar"));
     info.append(hr); li.append(info);
     const b = el("button", "ic call", "🔁"); b.title = "Chamar de novo";
-    b.onclick = () => { c.em = Date.now(); c.visto = false; salvar(); render(); enviarEstado(id); mandarPush(id); toast("Chamando de novo…"); };
+    b.onclick = () => { c.em = Date.now(); c.visto = false; salvar(); render(); enviarEstado(id); mandarPush(id); insistir(id, c.em); toast("Chamando de novo…"); };
     const ac = el("div", "acoes"); ac.append(b); li.append(ac); uc.append(li);
   }
 
@@ -172,13 +172,23 @@ function mandarPush(id) {
     .catch(() => toast("⚠️ Não consegui falar com o servidor de avisos", 4000));
 }
 
+// Repete o aviso a cada 30 s (até 3 vezes) enquanto o motoboy não confirmar
+function insistir(id, em, vez = 1) {
+  if (vez > 3) return;
+  setTimeout(() => {
+    const c = S.chamadas[id];
+    if (!c || c.em !== em || c.visto) return;
+    mandarPush(id); insistir(id, em, vez + 1);
+  }, 30000);
+}
+
 // ---------- Ações ----------
 function chamar(id) {
   const v = S.fila.find(x => x.id === id); if (!v) return;
   S.chamadas[id] = { em: Date.now(), visto: false, nome: v.nome };
   if (S.aoChamar === "remover") S.fila = S.fila.filter(x => x.id !== id);
   else { v.ordem = Date.now(); v.pausado = false; }
-  salvar(); render(); transmitir(); mandarPush(id);
+  salvar(); render(); transmitir(); mandarPush(id); insistir(id, S.chamadas[id].em);
   toast(conexoes.get(id) && [...conexoes.get(id)].some(c => c.open) ? `📣 Chamando ${v.nome}…` : `📣 ${v.nome} chamado (celular dele está desconectado agora — vai tocar quando voltar)`, 4000);
 }
 $("chamar-proximo").onclick = () => { const p = ordenada().find(x => !x.pausado); if (p) chamar(p.id); };
