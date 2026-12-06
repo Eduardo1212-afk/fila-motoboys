@@ -90,16 +90,27 @@ async function motoboysSuitable(env) {
 }
 async function rotasAtivas(env) {
   if (cacheRotas && Date.now() - cacheRotasEm < 15000) return cacheRotas;
-  const lista = [];
+  const lista = [], pendentes = [];
   for (let p = 1; p <= 3; p++) {
-    const d = await suitableGet(env, `/api/route/list?status=dispatched&page_size=100&page=${p}`);
+    const d = await suitableGet(env, `/api/route/list?status=dispatched&status=pending&page_size=100&page=${p}`);
     for (const r of d.results || []) {
-      if (r.motoboy && r.motoboy.id) lista.push({ motoboy: r.motoboy.id, nome: r.motoboy.name, rota: r.name, saiu: quando(r.dispatched_at) });
+      if (r.status === "pending") {
+        const peds = (r.orders || []).map(o => o.order || {});
+        const bairros = [...new Set(peds.map(o => String((o.delivery_address || {}).neighborhood || "")
+          .replace(/\s*\([^)]*\)\s*$/, "").trim()).filter(Boolean))];
+        const horas = peds.map(o => o.delivery_time).filter(Boolean).sort();
+        pendentes.push({ rota: r.name, pedidos: peds.length, prontos: peds.filter(o => o.status === "ready").length,
+          bairros, entregaAte: horas[0] || "", criada: quando(r.created_at),
+          motoboy: r.motoboy ? r.motoboy.name : "" });
+      } else if (r.motoboy && r.motoboy.id) {
+        lista.push({ motoboy: r.motoboy.id, nome: r.motoboy.name, rota: r.name, saiu: quando(r.dispatched_at) });
+      }
     }
     if (!d.results || d.results.length < 100) break;
   }
-  cacheRotas = lista; cacheRotasEm = Date.now();
-  return lista;
+  pendentes.sort((a, b) => a.criada - b.criada);
+  cacheRotas = { rotas: lista, pendentes }; cacheRotasEm = Date.now();
+  return cacheRotas;
 }
 
 export default {
@@ -141,7 +152,7 @@ export default {
       if (!env.SUITABLE_CLIENT_ID || !env.SUITABLE_CLIENT_SECRET) return json({ erro: "Suitable não configurado" }, 503);
       try {
         if (url.pathname === "/suitable/motoboys") return json({ motoboys: await motoboysSuitable(env) });
-        if (url.pathname === "/suitable/rotas") return json({ rotas: await rotasAtivas(env), agora: Date.now() });
+        if (url.pathname === "/suitable/rotas") return json({ ...(await rotasAtivas(env)), agora: Date.now() });
       } catch (e) { return json({ erro: "Suitable: " + e.message }, 502); }
       return json({ erro: "rota" }, 404);
     }

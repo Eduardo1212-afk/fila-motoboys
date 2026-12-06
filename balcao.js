@@ -157,6 +157,27 @@ function render() {
     const ac = el("div", "acoes"); ac.append(b); li.append(ac); uc.append(li);
   }
 
+  // Barra fixa: botão com o nome do próximo + rotas esperando na expedição
+  const bf = $("chamar-fixo");
+  bf.disabled = !prox; bf.textContent = "📣 CHAMAR PRÓXIMO";
+  const quem = document.createElement("span"); quem.className = "quem";
+  quem.textContent = prox ? prox.nome : "fila vazia"; bf.append(quem);
+  $("expedicao").classList.toggle("hidden", !pendentes);
+  if (pendentes) {
+    $("exp-qtd").textContent = `(${pendentes.length})`;
+    const box = $("exp-lista"); box.innerHTML = "";
+    if (!pendentes.length) box.append(el("div", "muted", "Nenhuma rota esperando entregador"));
+    for (const r of pendentes) {
+      const pronta = r.pedidos > 0 && r.prontos === r.pedidos;
+      const d = el("div", "rota" + (pronta ? " pronta" : ""));
+      d.append(el("div", "r-nome", r.rota));
+      d.append(el("div", "r-info", `${r.pedidos} pedido${r.pedidos === 1 ? "" : "s"}${r.entregaAte ? " · até " + r.entregaAte : ""}`));
+      if (r.bairros && r.bairros.length) d.append(el("div", "r-info", r.bairros.join(", ")));
+      d.append(el("div", "r-est", pronta ? "✅ pronta pra sair" : `⏳ ${r.prontos}/${r.pedidos} prontos`));
+      if (r.motoboy) d.append(el("div", "r-info", "🛵 " + r.motoboy));
+      box.append(d);
+    }
+  }
   const ss = $("suit-status");
   if (ss) {
     ss.classList.toggle("hidden", suitOk === null);
@@ -181,7 +202,8 @@ function mandarPush(id) {
 
 // ---------- Suitable: quem sai em rota sai da fila ----------
 const normal = t => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toUpperCase();
-let suitOk = null;
+let suitOk = null, pendentes = null;
+document.body.classList.add("com-barra");
 async function checarRotas() {
   if (!PUSH_URL) return;
   try {
@@ -189,6 +211,7 @@ async function checarRotas() {
     const d = await r.json();
     if (!r.ok || !Array.isArray(d.rotas)) { suitOk = d && d.erro ? d.erro : "erro " + r.status; render(); return; }
     suitOk = true;
+    pendentes = Array.isArray(d.pendentes) ? d.pendentes : null;
     const sairam = [];
     for (const v of [...S.fila]) {
       // por id do Suitable; sem id, pelo nome (só se for único)
@@ -231,6 +254,7 @@ function chamar(id) {
   toast(conexoes.get(id) && [...conexoes.get(id)].some(c => c.open) ? `📣 Chamando ${v.nome}…` : `📣 ${v.nome} chamado (celular dele está desconectado agora — vai tocar quando voltar)`, 4000);
 }
 $("chamar-proximo").onclick = () => { const p = ordenada().find(x => !x.pausado); if (p) chamar(p.id); };
+$("chamar-fixo").onclick = () => $("chamar-proximo").onclick();
 document.querySelectorAll("#modo button").forEach(b => b.onclick = () => { S.aoChamar = b.dataset.v; salvar(); render(); });
 $("som").onclick = () => { somLigado = !somLigado; LS.set("bc_som", somLigado ? "1" : "0"); render(); };
 $("limpar").onclick = () => confirmar("Limpar a fila inteira? Use no início ou fim do turno.", () => {
