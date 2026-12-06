@@ -33,6 +33,11 @@ if (/^[a-z0-9]{6,24}$/.test(h)) {
 
 let st = null, alarmeAtivo = false, alarmeEm = 0;
 
+// iPhone: notificações só funcionam com o app instalado na Tela de Início
+const ehIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const instalado = navigator.standalone === true || matchMedia("(display-mode: standalone)").matches || matchMedia("(display-mode: fullscreen)").matches;
+if (ehIOS && !instalado) $("ios-aviso").classList.remove("hidden");
+
 // ---------- Conexão com o balcão ----------
 let peer = null, conn = null, retry = null, abertoTimer = null;
 
@@ -104,7 +109,7 @@ function render() {
   if (!codigo) {
     mostrar("tela-fora"); $("fora-nome").textContent = nome;
     $("fora-titulo").textContent = "Escaneie o QR Code";
-    $("fora-txt").textContent = "Aponte a câmera do celular para o QR Code do balcão.";
+    $("fora-txt").textContent = "Toque no botão abaixo e aponte para o QR Code do balcão.";
     return;
   }
   if (!st) {
@@ -245,6 +250,62 @@ $("sair").onclick = () => {
   if (!enviar({ t: "sair" })) toast("Sem conexão com o balcão");
   $("sair").textContent = "Sair da fila";
 };
+
+// ---------- Escanear QR dentro do app (necessário no iPhone instalado) ----------
+let stream = null, scanLoop = null;
+const scanMsg = t => { const m = $("scan-msg"); m.textContent = t; m.classList.toggle("hidden", !t); };
+function carregarJsQR() {
+  return new Promise((ok, erro) => {
+    if (window.jsQR) return ok();
+    const sc = document.createElement("script");
+    sc.src = "https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js";
+    sc.onload = ok; sc.onerror = erro; document.head.append(sc);
+  });
+}
+$("abrir-scanner").onclick = async () => {
+  desbloquearAudio(); pedirNotif(); scanMsg("");
+  try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false }); }
+  catch (e) { return scanMsg("Permita o uso da câmera para escanear (Ajustes do navegador → Câmera)."); }
+  $("scanner").classList.remove("hidden"); $("abrir-scanner").classList.add("hidden");
+  const v = $("cam"); v.srcObject = stream;
+  try { await v.play(); } catch (e) {}
+  let detectar;
+  if ("BarcodeDetector" in window) {
+    const det = new BarcodeDetector({ formats: ["qr_code"] });
+    detectar = async () => { const r = await det.detect(v); return r[0] && r[0].rawValue; };
+  } else {
+    try { await carregarJsQR(); } catch (e) { fecharScanner(); return scanMsg("Sem internet para abrir o leitor."); }
+    const cv = document.createElement("canvas"), cx = cv.getContext("2d", { willReadFrequently: true });
+    detectar = async () => {
+      if (!v.videoWidth) return null;
+      const w = 480, h = Math.round(v.videoHeight * 480 / v.videoWidth);
+      cv.width = w; cv.height = h; cx.drawImage(v, 0, 0, w, h);
+      const r = window.jsQR(cx.getImageData(0, 0, w, h).data, w, h);
+      return r && r.data;
+    };
+  }
+  scanLoop = setInterval(async () => {
+    let txt = null;
+    try { txt = await detectar(); } catch (e) {}
+    if (!txt) return;
+    let c = "";
+    try { c = new URL(txt).hash.slice(1); } catch (e) {}
+    fecharScanner();
+    if (!/^[a-z0-9]{6,24}$/.test(c)) return scanMsg("Esse não é o QR Code da fila.");
+    const mudou = c !== codigo;
+    codigo = c; LS.set("mb_cod", c); querEntrar = true; st = null; render();
+    if (mudou || !peer || peer.destroyed) { try { peer && peer.destroy(); } catch (e) {} iniciarPeer(); }
+    else if (conn && conn.open) { enviar({ t: "join", nome }); querEntrar = false; }
+    else abrirConexao();
+  }, 300);
+};
+function fecharScanner() {
+  clearInterval(scanLoop);
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null;
+  $("scanner").classList.add("hidden"); $("abrir-scanner").classList.remove("hidden");
+}
+$("fechar-scanner").onclick = fecharScanner;
 
 render();
 iniciarPeer();

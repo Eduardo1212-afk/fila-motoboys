@@ -7,6 +7,11 @@
 <title>Fila dos Motoboys</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icons/moto-192.png">
+<link rel="apple-touch-icon" href="icons/moto-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Fila Moto">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
@@ -19,6 +24,14 @@
 </header>
 
 <main>
+  <section id="ios-aviso" class="card stack hidden" style="margin-bottom:16px;border-color:var(--yellow)">
+    <h2 style="font-size:22px">📲 iPhone: instale o app</h2>
+    <p>Para o iPhone avisar com a <b>tela bloqueada</b>:</p>
+    <p>1. Toque em <b>Compartilhar</b> (quadrado com a seta ⬆️) aqui embaixo no Safari.<br>
+       2. Toque em <b>Adicionar à Tela de Início</b> → <b>Adicionar</b>.<br>
+       3. Abra o app <b>Fila Moto</b> pelo ícone, coloque seu nome e toque em <b>📷 Escanear QR Code</b>.</p>
+    <p class="muted" style="font-size:15px">Daí em diante, entre na fila sempre pelo botão de escanear <b>dentro do app</b>, não pela câmera do iPhone.</p>
+  </section>
   <section id="tela-nome" class="card stack hidden">
     <h2 style="font-size:28px">Bem-vindo! 🛵</h2>
     <p class="muted">Coloque seu nome. É só na primeira vez.</p>
@@ -34,6 +47,12 @@
       <div style="font-size:64px">📷</div>
       <h2 style="font-size:28px" id="fora-titulo">Você não está na fila</h2>
       <p class="muted" id="fora-txt">Aponte a câmera do celular para o QR Code do balcão.</p>
+      <button class="btn yel" id="abrir-scanner">📷 Escanear QR Code</button>
+      <div id="scanner" class="stack hidden">
+        <video id="cam" playsinline muted autoplay></video>
+        <button class="btn sec small" id="fechar-scanner">Cancelar</button>
+      </div>
+      <div id="scan-msg" class="msg hidden"></div>
     </div>
     <p class="center muted">Olá, <b id="fora-nome"></b> · <a href="#" id="trocar-nome" style="color:var(--yellow)">trocar nome</a></p>
   </section>
@@ -73,6 +92,6 @@
 <div id="toast" class="hidden"></div>
 <script>window.addEventListener("error",e=>{var s=document.getElementById("status-con");if(s)s.textContent="⚠️ Erro: "+(e.message||"script")});window.addEventListener("unhandledrejection",e=>{var s=document.getElementById("status-con");if(s)s.textContent="⚠️ Erro: "+((e.reason&&e.reason.message)||e.reason)});</script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
-<script type="module" src="motoboy.js?v=7"></script>
+<script type="module" src="motoboy.js?v=8"></script>
 </body>
 </html>

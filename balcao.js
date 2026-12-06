@@ -165,8 +165,11 @@ function mandarPush(id) {
   const ep = S.push[id];
   if (!PUSH_URL || !ep) return;
   fetch(PUSH_URL + "/push", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ endpoint: ep }) })
-    .then(r => r.json()).then(d => { if (d && d.expirou) { delete S.push[id]; salvar(); render(); } })
-    .catch(() => {});
+    .then(r => r.json()).then(d => {
+      if (d && d.expirou) { delete S.push[id]; salvar(); render(); }
+      if (d && d.status && (d.status < 200 || d.status >= 300)) toast(`⚠️ Aviso de tela bloqueada falhou (código ${d.status})`, 5000);
+    })
+    .catch(() => toast("⚠️ Não consegui falar com o servidor de avisos", 4000));
 }
 
 // ---------- Ações ----------
