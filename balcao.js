@@ -280,13 +280,15 @@ let ultimaFila = "", filaT = null, filaEm = 0;
 function publicarFila() {
   const senha = LS.get("bc_token"); if (!PUSH_URL || !senha || !kdsOk) return;
   const ativos = ordenada().filter(x => !x.pausado);
-  const dados = { proximo: ativos[0] ? ativos[0].nome : "", total: ativos.length };
+  const chamados = Object.values(S.chamadas).filter(c => c.rota && Date.now() - c.em < 3 * 3600e3)
+    .sort((a, b) => b.em - a.em).slice(0, 15).map(c => ({ rota: c.rota, nome: c.nome, em: c.em, visto: !!c.visto }));
+  const dados = { proximo: ativos[0] ? ativos[0].nome : "", total: ativos.length, chamados };
   const j = JSON.stringify(dados); if (j === ultimaFila) return;
   clearTimeout(filaT);
   filaT = setTimeout(() => {
     filaEm = Date.now(); ultimaFila = j;
     fetch(PUSH_URL + "/balcao/fila", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: senha, ...dados }) }).catch(() => { ultimaFila = ""; });
-  }, Math.max(1000, 15000 - (Date.now() - filaEm)));
+  }, Math.max(1000, 8000 - (Date.now() - filaEm)));
 }
 
 // ---------- Ações ----------

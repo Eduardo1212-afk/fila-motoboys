@@ -92,7 +92,7 @@ const pushPermitido = u => { try { const x = new URL(u); return x.protocol === "
 const FERRAMENTAS = [
   { name: "chamar_entregador", description: "Chama o próximo entregador da fila do balcão (o celular dele toca). Opcional: o nome da rota que ele vai levar.",
     inputSchema: { type: "object", properties: { rota: { type: "string", description: "Nome da rota, ex.: R6" } } } },
-  { name: "ver_fila", description: "Mostra quem é o próximo da fila do balcão e quantos estão esperando (pode ter até 1 minuto de atraso).",
+  { name: "ver_fila", description: "Mostra quem é o próximo da fila do balcão, quantos estão esperando e quem foi chamado para cada rota (pode ter até 1 minuto de atraso).",
     inputSchema: { type: "object", properties: {} } }
 ];
 async function mcpChamar(env, args) {
@@ -201,7 +201,10 @@ export default {
         await env.FILA.put("balcao", JSON.stringify({ endpoint: d.endpoint, p256dh: d.p256dh, auth: d.auth, em: Date.now() }));
         return json({ ok: true });
       }
-      await env.FILA.put("fila", JSON.stringify({ proximo: String(d.proximo || "").slice(0, 30), total: Number(d.total) || 0, em: Date.now() }));
+      const chamados = (Array.isArray(d.chamados) ? d.chamados : []).slice(0, 20).map(c => ({
+        rota: String((c && c.rota) || "").slice(0, 20), nome: String((c && c.nome) || "").slice(0, 30),
+        em: Number(c && c.em) || 0, visto: !!(c && c.visto) })).filter(c => c.rota && c.nome);
+      await env.FILA.put("fila", JSON.stringify({ proximo: String(d.proximo || "").slice(0, 30), total: Number(d.total) || 0, chamados, em: Date.now() }));
       return json({ ok: true });
     }
 
