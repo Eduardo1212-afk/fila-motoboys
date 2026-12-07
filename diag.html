@@ -1,0 +1,6 @@
+<!doctype html><meta charset="utf-8"><title>diag</title><pre id="o">testando…</pre>
+<script>
+fetch("https://filaa-visos.rh-pizzariamagnata.workers.dev/motoboy/registrar",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"})
+.then(async r=>{document.getElementById("o").textContent="status "+r.status+" "+await r.text()})
+.catch(e=>{document.getElementById("o").textContent="erro "+e});
+</script>
