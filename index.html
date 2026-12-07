@@ -49,6 +49,16 @@
     </div>
   </section>
 
+  <section id="tela-tel" class="card stack hidden">
+    <h2 style="font-size:26px">📞 Seu celular</h2>
+    <p class="muted">Quando for sua vez, a pizzaria <b>liga</b> para este número. Coloque com DDD.</p>
+    <div>
+      <label for="tel">Número (com DDD)</label>
+      <input id="tel" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="(42) 99999-8888">
+    </div>
+    <button class="btn" id="salvar-tel">SALVAR</button>
+  </section>
+
   <section id="tela-fora" class="stack hidden">
     <div class="card stack center">
       <div style="font-size:64px">📷</div>
@@ -100,6 +110,6 @@
 <div id="toast" class="hidden"></div>
 <script>window.addEventListener("error",e=>{var s=document.getElementById("status-con");if(s)s.textContent="⚠️ Erro: "+(e.message||"script")});window.addEventListener("unhandledrejection",e=>{var s=document.getElementById("status-con");if(s)s.textContent="⚠️ Erro: "+((e.reason&&e.reason.message)||e.reason)});</script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
-<script type="module" src="motoboy.js?v=12"></script>
+<script type="module" src="motoboy.js?v=13"></script>
 </body>
 </html>

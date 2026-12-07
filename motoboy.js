@@ -6,7 +6,7 @@ const LS = {
   get(k, d = "") { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
 };
-const telas = ["tela-nome", "tela-fora", "tela-fila"];
+const telas = ["tela-nome", "tela-tel", "tela-fora", "tela-fila"];
 const mostrar = id => telas.forEach(t => $(t).classList.toggle("hidden", t !== id));
 const toast = (txt, ms = 3000) => { const t = $("toast"); t.textContent = txt; t.classList.remove("hidden"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.add("hidden"), ms); };
 const hora = ms => new Date(ms).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
@@ -22,6 +22,7 @@ let meuId = LS.get("mb_id");
 if (!meuId) { meuId = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now()); LS.set("mb_id", meuId); }
 let nome = LS.get("mb_nome");
 let sid = Number(LS.get("mb_sid", "0")) || 0; // id do entregador no Suitable
+let tel = LS.get("mb_tel"); // celular, para a pizzaria ligar
 let codigo = LS.get("mb_cod");
 let querEntrar = false;
 
@@ -87,7 +88,7 @@ function abrirConexao() {
 }
 
 function enviar(m) {
-  if (conn && conn.open) { try { conn.send({ ...m, id: meuId, sid }); return true; } catch (e) {} }
+  if (conn && conn.open) { try { conn.send({ ...m, id: meuId, sid, tel }); return true; } catch (e) {} }
   return false;
 }
 
@@ -107,6 +108,7 @@ function receber(m) {
 // ---------- Tela ----------
 function render() {
   if (!nome) return mostrar("tela-nome");
+  if (!tel) { mostrar("tela-tel"); return; }
   if (!codigo) {
     mostrar("tela-fora"); $("fora-nome").textContent = nome;
     $("fora-titulo").textContent = "Escaneie o QR Code";
@@ -215,6 +217,17 @@ $("salvar-nome").onclick = () => {
   if (querEntrar && enviar({ t: "join", nome })) querEntrar = false;
   render();
 };
+// ---------- Celular (a pizzaria liga quando for a vez) ----------
+$("salvar-tel").onclick = () => {
+  let d = $("tel").value.replace(/\D/g, "");
+  if (d.startsWith("55") && d.length >= 12) d = d.slice(2);
+  if (d.length < 10 || d.length > 11) return toast("Coloque o número com DDD, ex.: 42 99999-8888");
+  tel = d; LS.set("mb_tel", d);
+  enviar({ t: "oi", nome });
+  render();
+};
+$("tel").addEventListener("keydown", e => { if (e.key === "Enter") $("salvar-tel").click(); });
+
 // ---------- Escolher o nome na lista do Suitable ----------
 let listaSuit = null, mostrarManual = false;
 async function carregarSuitable() {

@@ -50,6 +50,7 @@
       <button class="btn sec small" id="som">🔔 Som: ligado</button>
       <button class="btn sec small" id="tela-cheia">⛶ Tela cheia</button>
       <button class="btn sec small" id="ligar-kds" style="grid-column:1/-1">🔗 Ligar ao KDS</button>
+      <button class="btn sec small" id="ligacao" style="grid-column:1/-1">📞 Configurar ligação para o motoboy</button>
     </div>
   </section>
 </main>
@@ -73,6 +74,20 @@
   </div>
 </dialog>
 
+<dialog id="dlg-macro">
+  <div class="stack">
+    <h2 style="font-size:22px">📞 Ligação para o motoboy</h2>
+    <p class="muted" style="font-size:16px">Cole o endereço do <b>Webhook</b> do MacroDroid (do celular da pizzaria). Quando alguém for chamado, esse celular liga para o motoboy.</p>
+    <input id="macro-url" type="url" autocomplete="off" placeholder="https://trigger.macrodroid.com/.../chamar" style="font-size:16px">
+    <label for="macro-num" style="margin-top:6px">Testar ligando para (com DDD)</label>
+    <input id="macro-num" type="tel" inputmode="tel" placeholder="42 99999-8888">
+    <div id="macro-msg" class="msg hidden"></div>
+    <button class="btn yel" id="macro-testar">Testar ligação</button>
+    <button class="btn" id="macro-salvar">Salvar</button>
+    <button class="btn sec small" id="macro-fechar">Fechar</button>
+  </div>
+</dialog>
+
 <dialog id="dlg-kds">
   <div class="stack">
     <h2 style="font-size:22px">Ligar ao KDS</h2>
@@ -93,6 +108,6 @@
 
 <div id="toast" class="hidden"></div>
 <script>window.addEventListener("error",e=>{var s=document.getElementById("status-con");if(s)s.textContent="⚠️ Erro: "+(e.message||"script")});window.addEventListener("unhandledrejection",e=>{var s=document.getElementById("status-con");if(s)s.textContent="⚠️ Erro: "+((e.reason&&e.reason.message)||e.reason)});</script>
-<script type="module" src="balcao.js?v=18"></script>
+<script type="module" src="balcao.js?v=19"></script>
 </body>
 </html>

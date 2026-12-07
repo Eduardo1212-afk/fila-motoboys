@@ -27,6 +27,7 @@ let S;
 try { S = JSON.parse(LS.get("bc_estado", "null")); } catch (e) { S = null; }
 if (!S || !Array.isArray(S.fila)) S = { fila: [], chamadas: {}, aoChamar: "remover" };
 if (!S.push) S.push = {};
+if (!S.tels) S.tels = {};
 let somLigado = LS.get("bc_som", "1") !== "0";
 const salvar = () => LS.set("bc_estado", JSON.stringify(S));
 
@@ -64,6 +65,8 @@ function receber(c, m) {
   const item = S.fila.find(x => x.id === id);
   const nome = limparNome(m.nome);
   const sid = Number.isInteger(m.sid) && m.sid > 0 ? m.sid : 0;
+  const tel = typeof m.tel === "string" && /^\d{10,11}$/.test(m.tel) ? m.tel : "";
+  if (tel && S.tels[id] !== tel) { S.tels[id] = tel; salvar(); }
   if (item && sid && item.sid !== sid) { item.sid = sid; salvar(); }
 
   if (m.t === "oi") {
@@ -142,7 +145,7 @@ function render() {
     li.append(el("div", "n", v.pausado ? "⏸" : String(n)));
     const info = el("div", "info");
     info.append(el("div", "nm", v.nome));
-    info.append(el("div", "hr", `Entrou ${hora(v.entrouEm)} · ${minutos(v.entrouEm)}${v.pausado ? " · PAUSADO" : ""}${PUSH_URL ? (S.push[v.id] ? " · 🔔 aviso ligado" : " · 🔕 sem aviso c/ tela bloqueada") : ""}`));
+    info.append(el("div", "hr", `Entrou ${hora(v.entrouEm)} · ${minutos(v.entrouEm)}${v.pausado ? " · PAUSADO" : ""}${S.tels[v.id] ? " · 📞" : " · sem número"}`));
     li.append(info);
     const ac = el("div", "acoes");
     const b1 = el("button", "ic call", "📣"); b1.title = "Chamar"; b1.onclick = () => chamar(v.id);
@@ -175,6 +178,7 @@ function render() {
     ss.textContent = suitOk === true ? "🔗 Suitable ligado: quem sair em rota sai da fila sozinho" : "⚠️ Suitable desligado (" + suitOk + ")";
   }
   document.querySelectorAll("#modo button").forEach(b => b.classList.toggle("on", b.dataset.v === S.aoChamar));
+  $("ligacao").textContent = LS.get("bc_macro") ? "📞 Ligação para o motoboy: ligada" : "📞 Configurar ligação para o motoboy";
   $("ligar-kds").textContent = kdsOk ? "🔗 KDS ligado: o botão da Expedição chama daqui" : "🔗 Ligar ao KDS";
   if (typeof publicarFila === "function") publicarFila();
   $("som").textContent = somLigado ? "🔔 Som: ligado" : "🔕 Som: desligado";
@@ -241,6 +245,27 @@ async function checarRotas() {
 setInterval(checarRotas, 20000);
 setTimeout(checarRotas, 2000);
 
+// ---------- Ligação pelo celular da pizzaria (MacroDroid) ----------
+function ligarPara(id, numero) {
+  const url = LS.get("bc_macro"); const t = numero || S.tels[id];
+  if (!url || !t) { if (url && !t) toast(`📞 Sem número de ${(S.chamadas[id] && S.chamadas[id].nome) || "o motoboy"} para ligar`, 4000); return; }
+  const sep = url.includes("?") ? "&" : "?";
+  fetch(url + sep + "tel=" + encodeURIComponent(t) + "&t=" + Date.now(), { mode: "no-cors", cache: "no-store" })
+    .catch(() => toast("📞 Não consegui falar com o celular da pizzaria", 5000));
+}
+$("ligacao").onclick = () => { $("macro-url").value = LS.get("bc_macro"); $("macro-msg").classList.add("hidden"); $("dlg-macro").showModal(); };
+$("macro-fechar").onclick = () => $("dlg-macro").close();
+$("macro-salvar").onclick = () => {
+  const u = $("macro-url").value.trim();
+  if (u && !/^https:\/\/trigger\.macrodroid\.com\/[\w-]+\/[\w-]+$/.test(u)) { const m = $("macro-msg"); m.textContent = "Cole o endereço do MacroDroid, tipo https://trigger.macrodroid.com/…/chamar"; m.classList.remove("hidden"); return; }
+  LS.set("bc_macro", u); $("dlg-macro").close(); render(); toast(u ? "📞 Ligação ligada" : "📞 Ligação desligada", 3000);
+};
+$("macro-testar").onclick = () => {
+  const u = $("macro-url").value.trim(); let n = $("macro-num").value.replace(/\D/g, "");
+  if (!u || n.length < 10) { const m = $("macro-msg"); m.textContent = "Cole o endereço e coloque um número com DDD para testar."; m.classList.remove("hidden"); return; }
+  LS.set("bc_macro", u); ligarPara("", n); toast("📞 Teste enviado: o celular da pizzaria deve ligar agora", 5000);
+};
+
 // ---------- A vez: quem está sendo chamado agora ----------
 // Apertar "Chamar" de novo chama o MESMO motoboy (ninguém perde a vez). A vez só passa quando ele sai com
 // uma rota no Suitable, ou quando o KDS responde "Próximo" (não apareceu).
@@ -256,7 +281,7 @@ function chamarVez(rota) {
     const c = S.chamadas[a.id];
     c.em = Date.now(); c.visto = false; if (rota && !c.rota) c.rota = rota;
     a.vezes = (a.vezes || 1) + 1;
-    salvar(); render(); enviarEstado(a.id); mandarPush(a.id);
+    salvar(); render(); enviarEstado(a.id); mandarPush(a.id); ligarPara(a.id);
     toast(`📣 Chamando ${a.nome} de novo (${a.vezes}ª vez)`, 5000);
     return;
   }
@@ -358,7 +383,7 @@ function chamar(id, rota) {
   S.atual = { id, nome: v.nome, em: Date.now(), vezes: 1, chegou: false };
   if (S.aoChamar === "remover") S.fila = S.fila.filter(x => x.id !== id);
   else { v.ordem = Date.now(); v.pausado = false; }
-  salvar(); render(); transmitir(); mandarPush(id);
+  salvar(); render(); transmitir(); mandarPush(id); ligarPara(id);
   toast(conexoes.get(id) && [...conexoes.get(id)].some(c => c.open) ? `📣 Chamando ${v.nome}…` : `📣 ${v.nome} chamado (celular dele está desconectado agora — vai tocar quando voltar)`, 4000);
 }
 $("chamar-proximo").onclick = () => chamarVez("");
