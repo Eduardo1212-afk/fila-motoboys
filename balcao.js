@@ -102,7 +102,7 @@ function estadoDe(id) {
     total: ativos.length,
     pausado: !!(item && item.pausado),
     entrouEm: item ? item.entrouEm : 0,
-    chamada: ch && !ch.saiu && Date.now() - ch.em < JANELA_CHAMADA ? ch.em : 0,
+    chamada: ch && !ch.saiu && !ch.fim && Date.now() - ch.em < JANELA_CHAMADA ? ch.em : 0,
     rota: ch && ch.rota ? ch.rota : ""
   };
 }
@@ -117,9 +117,20 @@ function render() {
   const ativos = lista.filter(x => !x.pausado);
   const prox = ativos[0];
 
-  $("prox-nome").textContent = prox ? prox.nome : "Fila vazia";
-  $("prox-info").textContent = prox ? `Na fila desde ${hora(prox.entrouEm)} (${minutos(prox.entrouEm)})` : "Ninguém esperando agora";
-  $("chamar-proximo").disabled = !prox;
+  const at = typeof atualValido === "function" ? atualValido() : null;
+  if (at) {
+    document.querySelector("#box-proximo .tag").textContent = "CHAMADO AGORA";
+    $("prox-nome").textContent = at.nome;
+    $("prox-info").textContent = `Chamado ${at.vezes || 1}x${at.chegou ? " · ✔ chegou" : ""}${prox ? " · depois dele: " + prox.nome : ""}`;
+    $("chamar-proximo").textContent = "📣 CHAMAR DE NOVO";
+    $("chamar-proximo").disabled = false;
+  } else {
+    document.querySelector("#box-proximo .tag").textContent = "PRÓXIMO DA VEZ";
+    $("prox-nome").textContent = prox ? prox.nome : "Fila vazia";
+    $("prox-info").textContent = prox ? `Na fila desde ${hora(prox.entrouEm)} (${minutos(prox.entrouEm)})` : "Ninguém esperando agora";
+    $("chamar-proximo").textContent = "📣 CHAMAR PRÓXIMO";
+    $("chamar-proximo").disabled = !prox;
+  }
   $("qtd").textContent = `(${ativos.length}${lista.length > ativos.length ? ` + ${lista.length - ativos.length} pausado` : ""})`;
 
   const ul = $("lista"); ul.innerHTML = "";
@@ -154,7 +165,7 @@ function render() {
     hr.append(c.saiu ? el("span", "ok-visto", `🛵 saiu na rota ${c.saiu}`) : c.visto ? el("span", "ok-visto", "✔ viu e está indo") : el("span", "", "⏳ aguardando ele confirmar"));
     info.append(hr); li.append(info);
     const b = el("button", "ic call", "🔁"); b.title = "Chamar de novo";
-    b.onclick = () => { c.em = Date.now(); c.visto = false; salvar(); render(); enviarEstado(id); mandarPush(id); insistir(id, c.em); toast("Chamando de novo…"); };
+    b.onclick = () => { c.em = Date.now(); c.visto = false; salvar(); render(); enviarEstado(id); mandarPush(id); toast("Chamando de novo…"); };
     const ac = el("div", "acoes"); ac.append(b); li.append(ac); uc.append(li);
   }
 
@@ -210,6 +221,7 @@ async function checarRotas() {
       const rota = rotas.find(x => x.saiu && x.saiu > c.em - 60000);
       if (!rota) continue;
       c.saiu = rota.rota; c.visto = true; encerrou = true;
+      if (S.atual && S.atual.id === cid) S.atual = null;
       enviarEstado(cid);
     }
     if (encerrou) { salvar(); ultimaFila = ""; publicarFila(); }
@@ -226,14 +238,46 @@ async function checarRotas() {
 setInterval(checarRotas, 20000);
 setTimeout(checarRotas, 2000);
 
-// Repete o aviso a cada 30 s (até 3 vezes) enquanto o motoboy não confirmar
-function insistir(id, em, vez = 1) {
-  if (vez > 3) return;
-  setTimeout(() => {
-    const c = S.chamadas[id];
-    if (!c || c.em !== em || c.visto || c.saiu) return;
-    mandarPush(id); insistir(id, em, vez + 1);
-  }, 30000);
+// ---------- A vez: quem está sendo chamado agora ----------
+// Apertar "Chamar" de novo chama o MESMO motoboy (ninguém perde a vez). A vez só passa quando ele sai com
+// uma rota no Suitable, ou quando o KDS responde "Próximo" (não apareceu).
+function atualValido() {
+  const a = S.atual; if (!a) return null;
+  const c = S.chamadas[a.id];
+  if (!c || c.saiu || c.fim || Date.now() - a.em > 2 * 3600e3) { S.atual = null; return null; }
+  return a;
+}
+function chamarVez(rota) {
+  const a = atualValido();
+  if (a) {
+    const c = S.chamadas[a.id];
+    c.em = Date.now(); c.visto = false; if (rota && !c.rota) c.rota = rota;
+    a.vezes = (a.vezes || 1) + 1;
+    salvar(); render(); enviarEstado(a.id); mandarPush(a.id);
+    toast(`📣 Chamando ${a.nome} de novo (${a.vezes}ª vez)`, 5000);
+    return;
+  }
+  const p = ordenada().find(x => !x.pausado);
+  if (!p) { toast(`🍕 ${rota ? "Rota " + rota + ": " : ""}fila vazia, nenhum motoboy para chamar`, 8000); if (somLigado) plim(); return; }
+  chamar(p.id, rota);
+}
+function pularAtual() {
+  const a = atualValido();
+  if (!a) { chamarVez(""); return; }
+  const c = S.chamadas[a.id]; c.fim = true; c.visto = true;
+  const t = Date.now(), v = S.fila.find(x => x.id === a.id);
+  if (v) { v.ordem = t; v.pausado = false; }
+  else S.fila.push({ id: a.id, nome: a.nome, sid: c.sid || 0, entrouEm: t, ordem: t, pausado: false });
+  S.atual = null; enviarEstado(a.id);
+  enviarPara(a.id, { t: "aviso", txt: "Você não apareceu quando chamado e foi para o final da fila." });
+  const p = ordenada().find(x => !x.pausado && x.id !== a.id);
+  if (!p) { salvar(); render(); transmitir(); toast(`⏭ ${a.nome} foi para o final da fila. Não há outro motoboy para chamar.`, 8000); return; }
+  toast(`⏭ ${a.nome} não apareceu e foi para o final da fila`, 5000);
+  chamar(p.id, c.rota || "");
+}
+function marcarChegou() {
+  const a = atualValido(); if (!a) return;
+  a.chegou = true; salvar(); render(); toast(`✅ ${a.nome} chegou para buscar`, 4000);
 }
 
 // ---------- Ligação com o KDS (botão Chamar entregador da Expedição) ----------
@@ -281,10 +325,9 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("mess
   if (d.t !== "chamar" || vistosKDS.has(d.em)) return;
   vistosKDS.add(d.em);
   const rota = typeof d.rota === "string" ? d.rota.slice(0, 20) : "";
-  const p = ordenada().find(x => !x.pausado);
-  if (!p) { toast(`🍕 ${rota ? "Rota " + rota + " pronta" : "O KDS pediu entregador"}, mas a fila está vazia!`, 8000); if (somLigado) plim(); return; }
-  chamar(p.id, rota);
-  toast(`📣 KDS chamou ${p.nome}${rota ? " para a rota " + rota : ""}`, 6000);
+  if (rota === "!proximo") return pularAtual();
+  if (rota === "!chegou") return marcarChegou();
+  chamarVez(rota);
 });
 
 // publica quem é o próximo (para o KDS mostrar). Só quando muda, no máximo a cada 15 s.
@@ -294,6 +337,8 @@ function publicarFila() {
   const ativos = ordenada().filter(x => !x.pausado);
   const chamados = Object.values(S.chamadas).filter(c => c.rota && Date.now() - c.em < 3 * 3600e3)
     .sort((a, b) => b.em - a.em).slice(0, 15).map(c => ({ rota: c.saiu || c.rota, nome: c.nome, em: c.em, visto: !!c.visto }));
+  const a = atualValido();
+  if (a) chamados.unshift({ rota: "@atual", nome: a.nome, em: a.em, visto: !!a.chegou });
   const dados = { proximo: ativos[0] ? ativos[0].nome : "", total: ativos.length, chamados };
   const j = JSON.stringify(dados); if (j === ultimaFila) return;
   clearTimeout(filaT);
@@ -307,16 +352,17 @@ function publicarFila() {
 function chamar(id, rota) {
   const v = S.fila.find(x => x.id === id); if (!v) return;
   S.chamadas[id] = { em: Date.now(), visto: false, nome: v.nome, rota: rota || "", sid: v.sid || 0 };
+  S.atual = { id, nome: v.nome, em: Date.now(), vezes: 1, chegou: false };
   if (S.aoChamar === "remover") S.fila = S.fila.filter(x => x.id !== id);
   else { v.ordem = Date.now(); v.pausado = false; }
-  salvar(); render(); transmitir(); mandarPush(id); insistir(id, S.chamadas[id].em);
+  salvar(); render(); transmitir(); mandarPush(id);
   toast(conexoes.get(id) && [...conexoes.get(id)].some(c => c.open) ? `📣 Chamando ${v.nome}…` : `📣 ${v.nome} chamado (celular dele está desconectado agora — vai tocar quando voltar)`, 4000);
 }
-$("chamar-proximo").onclick = () => { const p = ordenada().find(x => !x.pausado); if (p) chamar(p.id); };
+$("chamar-proximo").onclick = () => chamarVez("");
 document.querySelectorAll("#modo button").forEach(b => b.onclick = () => { S.aoChamar = b.dataset.v; salvar(); render(); });
 $("som").onclick = () => { somLigado = !somLigado; LS.set("bc_som", somLigado ? "1" : "0"); render(); };
 $("limpar").onclick = () => confirmar("Limpar a fila inteira? Use no início ou fim do turno.", () => {
-  S.fila = []; S.chamadas = {}; salvar(); render(); transmitir(); toast("Fila limpa ✅");
+  S.fila = []; S.chamadas = {}; S.atual = null; salvar(); render(); transmitir(); toast("Fila limpa ✅");
 });
 $("tela-cheia").onclick = () => { document.documentElement.requestFullscreen?.().catch(() => {}); };
 
