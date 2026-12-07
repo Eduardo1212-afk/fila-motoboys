@@ -29,6 +29,10 @@
       <div class="nome" id="prox-nome">—</div>
       <div class="muted" id="prox-info"></div>
       <button class="btn big" id="chamar-proximo">📣 CHAMAR PRÓXIMO</button>
+      <div style="display:flex;gap:10px;margin-top:12px">
+        <a id="wa-link" class="btn hidden" target="_blank" rel="noopener" style="background:#16a34a;box-shadow:0 6px 0 #0f6b31;text-decoration:none;flex:2"></a>
+        <a id="tel-link" class="btn sec hidden" style="text-decoration:none;flex:1"></a>
+      </div>
     </div>
 
     <div class="secao"><h2>Fila <span id="qtd" class="muted"></span></h2></div>
@@ -108,6 +112,6 @@
 
 <div id="toast" class="hidden"></div>
 <script>window.addEventListener("error",e=>{var s=document.getElementById("status-con");if(s)s.textContent="⚠️ Erro: "+(e.message||"script")});window.addEventListener("unhandledrejection",e=>{var s=document.getElementById("status-con");if(s)s.textContent="⚠️ Erro: "+((e.reason&&e.reason.message)||e.reason)});</script>
-<script type="module" src="balcao.js?v=19"></script>
+<script type="module" src="balcao.js?v=20"></script>
 </body>
 </html>

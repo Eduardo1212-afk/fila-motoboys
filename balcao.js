@@ -127,12 +127,14 @@ function render() {
     $("prox-info").textContent = `Chamado ${at.vezes || 1}x${at.chegou ? " · ✔ chegou" : ""}${prox ? " · depois dele: " + prox.nome : ""}`;
     $("chamar-proximo").textContent = "📣 CHAMAR DE NOVO";
     $("chamar-proximo").disabled = false;
+    contatoLinks(at.id, at.nome, (S.chamadas[at.id] && S.chamadas[at.id].rota) || "");
   } else {
     document.querySelector("#box-proximo .tag").textContent = "PRÓXIMO DA VEZ";
     $("prox-nome").textContent = prox ? prox.nome : "Fila vazia";
     $("prox-info").textContent = prox ? `Na fila desde ${hora(prox.entrouEm)} (${minutos(prox.entrouEm)})` : "Ninguém esperando agora";
     $("chamar-proximo").textContent = "📣 CHAMAR PRÓXIMO";
     $("chamar-proximo").disabled = !prox;
+    contatoLinks(prox ? prox.id : "", prox ? prox.nome : "", "");
   }
   $("qtd").textContent = `(${ativos.length}${lista.length > ativos.length ? ` + ${lista.length - ativos.length} pausado` : ""})`;
 
@@ -244,6 +246,18 @@ async function checarRotas() {
 }
 setInterval(checarRotas, 20000);
 setTimeout(checarRotas, 2000);
+
+// ---------- WhatsApp / ligar com um toque ----------
+const msgWhats = (nome, rota) => `🛵 ${nome}, é a sua vez! Venha buscar${rota ? " a rota " + rota : " o pedido"} na pizzaria.`;
+function contatoLinks(id, nome, rota) {
+  const t = id ? S.tels[id] : "";
+  const w = $("wa-link"), l = $("tel-link");
+  w.classList.toggle("hidden", !t); l.classList.toggle("hidden", !t);
+  if (!t) return;
+  w.href = "https://wa.me/55" + t + "?text=" + encodeURIComponent(msgWhats(nome, rota));
+  w.textContent = "💬 WhatsApp " + nome;
+  l.href = "tel:" + t; l.textContent = "📞 Ligar";
+}
 
 // ---------- Ligação pelo celular da pizzaria (MacroDroid) ----------
 function ligarPara(id, numero) {
@@ -366,7 +380,8 @@ function publicarFila() {
   const chamados = Object.values(S.chamadas).filter(c => c.rota && Date.now() - c.em < 3 * 3600e3)
     .sort((a, b) => b.em - a.em).slice(0, 15).map(c => ({ rota: c.saiu || c.rota, nome: c.nome, em: c.em, visto: !!c.visto }));
   const a = atualValido();
-  if (a) chamados.unshift({ rota: "@atual", nome: a.nome, em: a.em, visto: !!a.chegou });
+  if (a) chamados.unshift({ rota: "@atual:" + (S.tels[a.id] || ""), nome: a.nome, em: a.em, visto: !!a.chegou });
+  if (ativos[0]) chamados.unshift({ rota: "@prox:" + (S.tels[ativos[0].id] || ""), nome: ativos[0].nome, em: 1, visto: false });
   const dados = { proximo: ativos[0] ? ativos[0].nome : "", total: ativos.length, chamados };
   const j = JSON.stringify(dados); if (j === ultimaFila) return;
   clearTimeout(filaT);
