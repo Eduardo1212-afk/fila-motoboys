@@ -102,7 +102,7 @@ function estadoDe(id) {
     total: ativos.length,
     pausado: !!(item && item.pausado),
     entrouEm: item ? item.entrouEm : 0,
-    chamada: ch && Date.now() - ch.em < JANELA_CHAMADA ? ch.em : 0,
+    chamada: ch && !ch.saiu && Date.now() - ch.em < JANELA_CHAMADA ? ch.em : 0,
     rota: ch && ch.rota ? ch.rota : ""
   };
 }
@@ -151,7 +151,7 @@ function render() {
     const info = el("div", "info");
     info.append(el("div", "nm", c.nome || "Motoboy"));
     const hr = el("div", "hr", `Chamado ${hora(c.em)}${c.rota ? " · rota " + c.rota : ""} · `);
-    hr.append(c.visto ? el("span", "ok-visto", "✔ viu e está indo") : el("span", "", "⏳ aguardando ele confirmar"));
+    hr.append(c.saiu ? el("span", "ok-visto", `🛵 saiu na rota ${c.saiu}`) : c.visto ? el("span", "ok-visto", "✔ viu e está indo") : el("span", "", "⏳ aguardando ele confirmar"));
     info.append(hr); li.append(info);
     const b = el("button", "ic call", "🔁"); b.title = "Chamar de novo";
     b.onclick = () => { c.em = Date.now(); c.visto = false; salvar(); render(); enviarEstado(id); mandarPush(id); insistir(id, c.em); toast("Chamando de novo…"); };
@@ -201,6 +201,18 @@ async function checarRotas() {
       const rota = rotas.find(x => x.saiu && x.saiu > v.entrouEm - 60000);
       if (rota) sairam.push([v, rota]);
     }
+    // quem foi chamado e já saiu com uma rota (mesmo que outra): encerra a chamada (para de tocar e libera a rota pedida)
+    let encerrou = false;
+    for (const [cid, c] of Object.entries(S.chamadas)) {
+      if (c.saiu || Date.now() - c.em > 3 * 3600e3) continue;
+      let rotas = c.sid ? d.rotas.filter(x => x.motoboy === c.sid) : d.rotas.filter(x => normal(x.nome) === normal(c.nome));
+      if (!c.sid && new Set(rotas.map(x => x.motoboy)).size !== 1) rotas = [];
+      const rota = rotas.find(x => x.saiu && x.saiu > c.em - 60000);
+      if (!rota) continue;
+      c.saiu = rota.rota; c.visto = true; encerrou = true;
+      enviarEstado(cid);
+    }
+    if (encerrou) { salvar(); ultimaFila = ""; publicarFila(); }
     if (sairam.length) {
       for (const [v, rota] of sairam) {
         S.fila = S.fila.filter(x => x.id !== v.id);
@@ -219,7 +231,7 @@ function insistir(id, em, vez = 1) {
   if (vez > 3) return;
   setTimeout(() => {
     const c = S.chamadas[id];
-    if (!c || c.em !== em || c.visto) return;
+    if (!c || c.em !== em || c.visto || c.saiu) return;
     mandarPush(id); insistir(id, em, vez + 1);
   }, 30000);
 }
@@ -281,7 +293,7 @@ function publicarFila() {
   const senha = LS.get("bc_token"); if (!PUSH_URL || !senha || !kdsOk) return;
   const ativos = ordenada().filter(x => !x.pausado);
   const chamados = Object.values(S.chamadas).filter(c => c.rota && Date.now() - c.em < 3 * 3600e3)
-    .sort((a, b) => b.em - a.em).slice(0, 15).map(c => ({ rota: c.rota, nome: c.nome, em: c.em, visto: !!c.visto }));
+    .sort((a, b) => b.em - a.em).slice(0, 15).map(c => ({ rota: c.saiu || c.rota, nome: c.nome, em: c.em, visto: !!c.visto }));
   const dados = { proximo: ativos[0] ? ativos[0].nome : "", total: ativos.length, chamados };
   const j = JSON.stringify(dados); if (j === ultimaFila) return;
   clearTimeout(filaT);
@@ -294,7 +306,7 @@ function publicarFila() {
 // ---------- Ações ----------
 function chamar(id, rota) {
   const v = S.fila.find(x => x.id === id); if (!v) return;
-  S.chamadas[id] = { em: Date.now(), visto: false, nome: v.nome, rota: rota || "" };
+  S.chamadas[id] = { em: Date.now(), visto: false, nome: v.nome, rota: rota || "", sid: v.sid || 0 };
   if (S.aoChamar === "remover") S.fila = S.fila.filter(x => x.id !== id);
   else { v.ordem = Date.now(); v.pausado = false; }
   salvar(); render(); transmitir(); mandarPush(id); insistir(id, S.chamadas[id].em);
