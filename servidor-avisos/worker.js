@@ -213,9 +213,28 @@ export default {
       return json({ publicKey: k.publica });
     }
 
+    // O celular do motoboy se cadastra direto aqui (não depende da conexão com o balcão)
+    if (req.method === "POST" && url.pathname === "/motoboy/registrar") {
+      let d; try { d = await req.json(); } catch (e) { return json({ erro: "json" }, 400); }
+      const id = String(d.id || "");
+      if (!/^[A-Za-z0-9-]{8,80}$/.test(id) || !pushPermitido(d.endpoint) || typeof d.p256dh !== "string" || typeof d.auth !== "string") return json({ erro: "inscrição inválida" }, 400);
+      const novo = JSON.stringify({ endpoint: d.endpoint, p256dh: d.p256dh, auth: d.auth });
+      if ((await env.FILA.get("mb:" + id)) !== novo) await env.FILA.put("mb:" + id, novo, { expirationTtl: 60 * 24 * 3600 });
+      return json({ ok: true });
+    }
+
     if (req.method === "POST" && url.pathname === "/push") {
       let dados;
       try { dados = await req.json(); } catch (e) { return json({ erro: "json" }, 400); }
+      // pelo id do motoboy: aviso com mensagem (mostra a rota)
+      if (dados.id) {
+        const sub = await env.FILA.get("mb:" + String(dados.id), "json");
+        if (sub && sub.endpoint) {
+          const r = await pushComMensagem(env, sub, { t: "vez", rota: String(dados.rota || "").slice(0, 20), em: Date.now() });
+          if (r.status === 404 || r.status === 410) await env.FILA.delete("mb:" + String(dados.id));
+          if (r.ok || !dados.endpoint) return json({ status: r.status, expirou: r.status === 404 || r.status === 410, via: "id" }, r.ok ? 200 : 502);
+        } else if (!dados.endpoint) return json({ status: 0, semInscricao: true }, 404);
+      }
       let alvo;
       try { alvo = new URL(String(dados.endpoint || "")); } catch (e) { return json({ erro: "endpoint" }, 400); }
       const okHost = alvo.protocol === "https:" &&

@@ -176,6 +176,10 @@ async function inscreverPush() {
     if (sub && !mesmos(sub.options && sub.options.applicationServerKey, chave)) { await sub.unsubscribe(); sub = null; }
     if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: chave });
     pushEndpoint = sub.endpoint;
+    // cadastra direto no servidor (o aviso chega mesmo sem conexão com o balcão)
+    const k = sub.toJSON().keys || {};
+    fetch(PUSH_URL + "/motoboy/registrar", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: meuId, endpoint: sub.endpoint, p256dh: k.p256dh, auth: k.auth }) }).catch(() => {});
     log("push ok");
     enviar({ t: "push", endpoint: pushEndpoint });
   } catch (e) { log("push erro: " + e.message); }
@@ -356,3 +360,4 @@ $("fechar-scanner").onclick = fecharScanner;
 
 render();
 iniciarPeer();
+if (nome) setTimeout(inscreverPush, 1500);

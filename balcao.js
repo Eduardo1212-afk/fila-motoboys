@@ -183,12 +183,15 @@ setInterval(render, 30000);
 
 // ---------- Aviso com tela bloqueada (push) ----------
 function mandarPush(id) {
-  const ep = S.push[id];
-  if (!PUSH_URL || !ep) return;
-  fetch(PUSH_URL + "/push", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ endpoint: ep }) })
+  const ep = S.push[id] || "";
+  if (!PUSH_URL) return;
+  const rota = (S.chamadas[id] && S.chamadas[id].rota) || "";
+  fetch(PUSH_URL + "/push", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, endpoint: ep || undefined, rota }) })
     .then(r => r.json()).then(d => {
       if (d && d.expirou) { delete S.push[id]; salvar(); render(); }
-      if (d && d.status && (d.status < 200 || d.status >= 300)) toast(`⚠️ Aviso de tela bloqueada falhou (código ${d.status})`, 5000);
+      const nm = (S.chamadas[id] && S.chamadas[id].nome) || "o motoboy";
+      if (d && d.semInscricao) toast(`⚠️ ${nm} não ativou os avisos no celular: só toca com o app aberto`, 7000);
+      else if (d && d.status && (d.status < 200 || d.status >= 300)) toast(`⚠️ Aviso para ${nm} falhou (código ${d.status})`, 6000);
     })
     .catch(() => toast("⚠️ Não consegui falar com o servidor de avisos", 4000));
 }
