@@ -147,7 +147,11 @@ function render() {
     li.append(el("div", "n", v.pausado ? "⏸" : String(n)));
     const info = el("div", "info");
     info.append(el("div", "nm", v.nome));
-    info.append(el("div", "hr", `Entrou ${hora(v.entrouEm)} · ${minutos(v.entrouEm)}${v.pausado ? " · PAUSADO" : ""}${S.tels[v.id] ? " · 📞" : " · sem número"}`));
+    const hrl = el("div", "hr", `Entrou ${hora(v.entrouEm)} · ${minutos(v.entrouEm)}${v.pausado ? " · PAUSADO" : ""} · `);
+    const nb = el("a", "", S.tels[v.id] ? "📞 " + S.tels[v.id] : "sem número");
+    nb.href = "#"; nb.style.color = S.tels[v.id] ? "var(--muted)" : "var(--yellow)";
+    nb.onclick = ev => { ev.preventDefault(); editarNumero(v.id, v.nome); };
+    hrl.append(nb); info.append(hrl);
     li.append(info);
     const ac = el("div", "acoes");
     const b1 = el("button", "ic call", "📣"); b1.title = "Chamar"; b1.onclick = () => chamar(v.id);
@@ -247,6 +251,31 @@ async function checarRotas() {
 setInterval(checarRotas, 20000);
 setTimeout(checarRotas, 2000);
 
+// ---------- WhatsApp oficial: a mensagem sai sozinha do número da pizzaria ----------
+function mandarWhats(id) {
+  const senha = LS.get("bc_token"), t = S.tels[id], c = S.chamadas[id];
+  if (!PUSH_URL || !senha) return;
+  if (!t) { toast(`💬 ${(c && c.nome) || "Motoboy"} sem número: toque em "sem número" na lista para cadastrar`, 6000); return; }
+  fetch(PUSH_URL + "/whatsapp", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ token: senha, tel: t, nome: (c && c.nome) || "", rota: (c && c.rota) || "" }) })
+    .then(r => r.json().catch(() => ({})).then(d => ({ r, d })))
+    .then(({ r, d }) => {
+      if (r.status === 503) return;   // WhatsApp ainda não configurado no servidor: segue só com o aviso do app
+      if (d && d.ok) toast(`💬 WhatsApp enviado para ${(c && c.nome) || "o motoboy"}`, 3500);
+      else toast(`⚠️ WhatsApp não foi: ${(d && d.erro) || "erro " + r.status}`, 8000);
+    })
+    .catch(() => toast("⚠️ Não consegui falar com o servidor do WhatsApp", 6000));
+}
+function editarNumero(id, nome) {
+  const atual = S.tels[id] || "";
+  const v = prompt(`Celular de ${nome} (com DDD):`, atual);
+  if (v === null) return;
+  let d = v.replace(/\D/g, ""); if (d.startsWith("55") && d.length >= 12) d = d.slice(2);
+  if (d && (d.length < 10 || d.length > 11)) { toast("Número com DDD, ex.: 42 99999-8888", 4000); return; }
+  if (d) S.tels[id] = d; else delete S.tels[id];
+  salvar(); render(); ultimaFila = ""; publicarFila();
+}
+
 // ---------- WhatsApp / ligar com um toque ----------
 const msgWhats = (nome, rota) => `🛵 ${nome}, é a sua vez! Venha buscar${rota ? " a rota " + rota : " o pedido"} na pizzaria.`;
 function contatoLinks(id, nome, rota) {
@@ -295,7 +324,7 @@ function chamarVez(rota) {
     const c = S.chamadas[a.id];
     c.em = Date.now(); c.visto = false; if (rota && !c.rota) c.rota = rota;
     a.vezes = (a.vezes || 1) + 1;
-    salvar(); render(); enviarEstado(a.id); mandarPush(a.id); ligarPara(a.id);
+    salvar(); render(); enviarEstado(a.id); mandarPush(a.id); ligarPara(a.id); mandarWhats(a.id);
     toast(`📣 Chamando ${a.nome} de novo (${a.vezes}ª vez)`, 5000);
     return;
   }
@@ -398,7 +427,7 @@ function chamar(id, rota) {
   S.atual = { id, nome: v.nome, em: Date.now(), vezes: 1, chegou: false };
   if (S.aoChamar === "remover") S.fila = S.fila.filter(x => x.id !== id);
   else { v.ordem = Date.now(); v.pausado = false; }
-  salvar(); render(); transmitir(); mandarPush(id); ligarPara(id);
+  salvar(); render(); transmitir(); mandarPush(id); ligarPara(id); mandarWhats(id);
   toast(conexoes.get(id) && [...conexoes.get(id)].some(c => c.open) ? `📣 Chamando ${v.nome}…` : `📣 ${v.nome} chamado (celular dele está desconectado agora — vai tocar quando voltar)`, 4000);
 }
 $("chamar-proximo").onclick = () => chamarVez("");

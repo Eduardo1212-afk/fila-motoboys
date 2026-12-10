@@ -213,6 +213,31 @@ export default {
       return json({ publicKey: k.publica });
     }
 
+    // WhatsApp oficial (Cloud API da Meta): o balcão pede, o servidor manda a mensagem do número da pizzaria.
+    // Segredos na Cloudflare: WA_TOKEN, WA_PHONE_ID e (recomendado) WA_TEMPLATE, um modelo aprovado com {{1}} = nome e {{2}} = rota.
+    if (req.method === "POST" && url.pathname === "/whatsapp") {
+      let d; try { d = await req.json(); } catch (e) { return json({ erro: "json" }, 400); }
+      if (!env.FILA_TOKEN || d.token !== env.FILA_TOKEN) return json({ erro: "senha errada" }, 401);
+      if (!env.WA_TOKEN || !env.WA_PHONE_ID) return json({ erro: "WhatsApp não configurado no servidor" }, 503);
+      let tel = String(d.tel || "").replace(/\D/g, "");
+      if (tel.startsWith("55") && tel.length >= 12) tel = tel.slice(2);
+      if (tel.length < 10 || tel.length > 11) return json({ erro: "número inválido" }, 400);
+      const nome = String(d.nome || "").slice(0, 40) || "Motoboy";
+      const rota = String(d.rota || "").slice(0, 20);
+      const params = Number(env.WA_PARAMS ?? 2);
+      const corpo = env.WA_TEMPLATE
+        ? { messaging_product: "whatsapp", to: "55" + tel, type: "template",
+            template: { name: env.WA_TEMPLATE, language: { code: env.WA_LANG || "pt_BR" },
+              components: params > 0 ? [{ type: "body", parameters: [nome, rota ? "a rota " + rota : "seu pedido"].slice(0, params).map(t => ({ type: "text", text: t })) }] : [] } }
+        : { messaging_product: "whatsapp", to: "55" + tel, type: "text",
+            text: { body: `🛵 ${nome}, é a sua vez! Venha buscar ${rota ? "a rota " + rota : "seu pedido"} na pizzaria.` } };
+      const r = await fetch(`https://graph.facebook.com/${env.WA_VERSION || "v26.0"}/${env.WA_PHONE_ID}/messages`, {
+        method: "POST", headers: { "Authorization": "Bearer " + env.WA_TOKEN, "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
+      let resp = null; try { resp = await r.json(); } catch (e) {}
+      if (!r.ok) return json({ ok: false, status: r.status, erro: (resp && resp.error && (resp.error.error_user_msg || resp.error.message)) || ("código " + r.status) }, 502);
+      return json({ ok: true, id: resp && resp.messages && resp.messages[0] && resp.messages[0].id });
+    }
+
     // O celular do motoboy se cadastra direto aqui (não depende da conexão com o balcão)
     if (req.method === "POST" && url.pathname === "/motoboy/registrar") {
       let d; try { d = await req.json(); } catch (e) { return json({ erro: "json" }, 400); }
