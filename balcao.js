@@ -411,6 +411,9 @@ function publicarFila() {
   const a = atualValido();
   if (a) chamados.unshift({ rota: "@atual:" + (S.tels[a.id] || ""), nome: a.nome, em: a.em, visto: !!a.chegou });
   if (ativos[0]) chamados.unshift({ rota: "@prox:" + (S.tels[ativos[0].id] || ""), nome: ativos[0].nome, em: 1, visto: false });
+  // fila completa para o KDS (até 12): "@fila" ou "@fila:p" (pausado); em = hora que entrou
+  const filaKds = ordenada().slice(0, 12).map(x => ({ rota: "@fila" + (x.pausado ? ":p" : ""), nome: x.nome, em: x.entrouEm || 1, visto: false }));
+  chamados.splice((ativos[0] ? 1 : 0) + (a ? 1 : 0), 0, ...filaKds);
   const dados = { proximo: ativos[0] ? ativos[0].nome : "", total: ativos.length, chamados };
   const j = JSON.stringify(dados); if (j === ultimaFila) return;
   clearTimeout(filaT);
