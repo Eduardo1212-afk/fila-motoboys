@@ -396,6 +396,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("mess
   if (d.t !== "chamar" || vistosKDS.has(d.em)) return;
   vistosKDS.add(d.em);
   const rota = typeof d.rota === "string" ? d.rota.slice(0, 20) : "";
+  filaEm = 0;   // comando do KDS: publica a fila de novo logo em seguida (1 s)
   if (rota === "!proximo") return pularAtual();
   if (rota === "!chegou") return marcarChegou();
   chamarVez(rota);
@@ -420,7 +421,7 @@ function publicarFila() {
   filaT = setTimeout(() => {
     filaEm = Date.now(); ultimaFila = j;
     fetch(PUSH_URL + "/balcao/fila", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: senha, ...dados }) }).catch(() => { ultimaFila = ""; });
-  }, Math.max(1000, 8000 - (Date.now() - filaEm)));
+  }, Math.max(1000, 3000 - (Date.now() - filaEm)));
 }
 
 // ---------- Ações ----------
