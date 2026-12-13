@@ -437,6 +437,7 @@ function publicarFila() {
   // fila completa para o KDS (até 12): "@fila" ou "@fila:p" (pausado); em = hora que entrou
   const filaKds = ordenada().slice(0, 12).map(x => ({ rota: "@fila" + (x.pausado ? ":p" : ""), nome: x.nome, em: x.entrouEm || 1, visto: false }));
   chamados.splice((ativos[0] ? 1 : 0) + (a ? 1 : 0), 0, ...filaKds);
+  chamados.push({ rota: "@versao", nome: "25", em: 1, visto: false });   // para conferir de fora qual versão o balcão está usando
   const dados = { proximo: ativos[0] ? ativos[0].nome : "", total: ativos.length, chamados };
   const j = JSON.stringify(dados); if (j === ultimaFila) return;
   clearTimeout(filaT);
