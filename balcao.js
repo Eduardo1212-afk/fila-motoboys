@@ -175,7 +175,13 @@ function render() {
     info.append(hr); li.append(info);
     const b = el("button", "ic call", "🔁"); b.title = "Chamar de novo";
     b.onclick = () => { c.em = Date.now(); c.visto = false; salvar(); render(); enviarEstado(id); mandarPush(id); toast("Chamando de novo…"); };
-    const ac = el("div", "acoes"); ac.append(b); li.append(ac); uc.append(li);
+    const ac = el("div", "acoes"); ac.append(b);
+    if (S.atual && S.atual.id === id && !c.saiu && !c.fim) {   // libera a vez na mão (ex.: saiu sem rota no Suitable)
+      const bx = el("button", "ic", "✔"); bx.title = "Encerrar a vez dele";
+      bx.onclick = () => confirmar(`Encerrar a vez de ${c.nome}? Ele não será mais chamado.`, () => { encerrarAtual(); salvar(); render(); transmitir(); ultimaFila = ""; publicarFila(); toast(`✔ Vez de ${c.nome} encerrada`, 4000); });
+      ac.append(bx);
+    }
+    li.append(ac); uc.append(li);
   }
 
   const ss = $("suit-status");
@@ -437,7 +443,7 @@ function publicarFila() {
   // fila completa para o KDS (até 12): "@fila" ou "@fila:p" (pausado); em = hora que entrou
   const filaKds = ordenada().slice(0, 12).map(x => ({ rota: "@fila" + (x.pausado ? ":p" : ""), nome: x.nome, em: x.entrouEm || 1, visto: false }));
   chamados.splice((ativos[0] ? 1 : 0) + (a ? 1 : 0), 0, ...filaKds);
-  chamados.unshift({ rota: "@versao", nome: "25", em: 1, visto: false });   // para conferir de fora qual versão o balcão está usando
+  chamados.unshift({ rota: "@versao", nome: "26", em: 1, visto: false });   // para conferir de fora qual versão o balcão está usando
   const dados = { proximo: ativos[0] ? ativos[0].nome : "", total: ativos.length, chamados };
   const j = JSON.stringify(dados); if (j === ultimaFila) return;
   clearTimeout(filaT);
@@ -497,3 +503,6 @@ document.addEventListener("visibilitychange", () => {
 
 render();
 iniciarPeer();
+
+// versão visível no canto, para conferir se o tablet atualizou
+{ const v = document.createElement("div"); v.textContent = "versão 26"; v.style.cssText = "position:fixed;right:8px;bottom:6px;font-size:12px;opacity:.6;pointer-events:none;z-index:9"; document.body.append(v); }
