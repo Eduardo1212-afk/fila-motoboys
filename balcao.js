@@ -256,6 +256,10 @@ function mandarWhats(id) {
   const senha = LS.get("bc_token"), t = S.tels[id], c = S.chamadas[id];
   if (!PUSH_URL || !senha) return;
   if (!t) { toast(`💬 ${(c && c.nome) || "Motoboy"} sem número: toque em "sem número" na lista para cadastrar`, 6000); return; }
+  // no máximo 1 WhatsApp por minuto para o mesmo motoboy (chamar de novo logo em seguida só toca o app)
+  mandarWhats.ult = mandarWhats.ult || {};
+  if (Date.now() - (mandarWhats.ult[id] || 0) < 60000) return;
+  mandarWhats.ult[id] = Date.now();
   fetch(PUSH_URL + "/whatsapp", { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ token: senha, tel: t, nome: (c && c.nome) || "", rota: (c && c.rota) || "" }) })
     .then(r => r.json().catch(() => ({})).then(d => ({ r, d })))
@@ -318,8 +322,24 @@ function atualValido() {
   if (!c || c.saiu || c.fim || Date.now() - a.em > 2 * 3600e3) { S.atual = null; return null; }
   return a;
 }
+// encerra a vez de quem foi chamado (sem mandar nada para ele e sem colocar de volta na fila)
+function encerrarAtual() {
+  const a = atualValido(); if (!a) return null;
+  const c = S.chamadas[a.id]; if (c) { c.fim = true; c.visto = true; }
+  S.atual = null; enviarEstado(a.id);
+  return a;
+}
+// "Próximo entregador" do KDS: quem estava na vez já foi atendido; chama o próximo da fila (uma vez só)
+function passarVez(rota) {
+  const a = encerrarAtual();
+  const p = ordenada().find(x => !x.pausado && (!a || x.id !== a.id));
+  if (!p) { salvar(); render(); transmitir(); ultimaFila = ""; publicarFila(); toast(`🍕 ${a ? a.nome + " liberado. " : ""}Fila vazia, nenhum motoboy para chamar`, 8000); if (somLigado) plim(); return; }
+  if (a) toast(`✅ ${a.nome} liberado · chamando ${p.nome}`, 5000);
+  chamar(p.id, rota);
+}
 function chamarVez(rota) {
-  const a = atualValido();
+  let a = atualValido();
+  if (a && a.chegou) { encerrarAtual(); a = null; }   // ele já veio buscar: o próximo aperto chama o seguinte
   if (a) {
     const c = S.chamadas[a.id];
     c.em = Date.now(); c.visto = false; if (rota && !c.rota) c.rota = rota;
@@ -397,6 +417,8 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("mess
   vistosKDS.add(d.em);
   const rota = typeof d.rota === "string" ? d.rota.slice(0, 20) : "";
   filaEm = 0;   // comando do KDS: publica a fila de novo logo em seguida (1 s)
+  if (rota.startsWith("!passar")) return passarVez(rota.slice(7).trim());
+  if (rota.startsWith("!")) { if (rota === "!proximo") return pularAtual(); if (rota === "!chegou") return marcarChegou(); return; }
   if (rota === "!proximo") return pularAtual();
   if (rota === "!chegou") return marcarChegou();
   chamarVez(rota);
