@@ -1,5 +1,5 @@
 // Deixa o site instalável como app. Sempre busca a versão nova primeiro.
-const CACHE = "fila-v9";
+const CACHE = "fila-v10";
 self.addEventListener("install", e => self.skipWaiting());
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k))))

@@ -428,6 +428,10 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("mess
   vistosKDS.add(d.em);
   const rota = typeof d.rota === "string" ? d.rota.slice(0, 20) : "";
   filaEm = 0;   // comando do KDS: publica a fila de novo logo em seguida (1 s)
+  if (rota === "!encerrar") {   // KDS: tira quem está na vez, sem chamar ninguém e sem mandar mensagem
+    const a = encerrarAtual(); salvar(); render(); transmitir(); ultimaFila = ""; publicarFila();
+    if (a) toast(`✔ Vez de ${a.nome} encerrada pelo KDS`, 5000); return;
+  }
   if (rota.startsWith("!passar")) return passarVez(rota.slice(7).trim());
   if (rota.startsWith("!")) { if (rota === "!proximo") return pularAtual(); if (rota === "!chegou") return marcarChegou(); return; }
   if (rota === "!proximo") return pularAtual();
@@ -448,7 +452,7 @@ function publicarFila() {
   // fila completa para o KDS (até 12): "@fila" ou "@fila:p" (pausado); em = hora que entrou
   const filaKds = ordenada().slice(0, 12).map(x => ({ rota: "@fila" + (x.pausado ? ":p" : ""), nome: x.nome, em: x.entrouEm || 1, visto: false }));
   chamados.splice((ativos[0] ? 1 : 0) + (a ? 1 : 0), 0, ...filaKds);
-  chamados.unshift({ rota: "@versao", nome: "26", em: 1, visto: false });   // para conferir de fora qual versão o balcão está usando
+  chamados.unshift({ rota: "@versao", nome: "27", em: 1, visto: false });   // para conferir de fora qual versão o balcão está usando
   const dados = { proximo: ativos[0] ? ativos[0].nome : "", total: ativos.length, chamados };
   const j = JSON.stringify(dados); if (j === ultimaFila) return;
   clearTimeout(filaT);
@@ -510,4 +514,4 @@ render();
 iniciarPeer();
 
 // versão visível no canto, para conferir se o tablet atualizou
-{ const v = document.createElement("div"); v.textContent = "versão 26"; v.style.cssText = "position:fixed;right:8px;bottom:6px;font-size:12px;opacity:.6;pointer-events:none;z-index:9"; document.body.append(v); }
+{ const v = document.createElement("div"); v.textContent = "versão 27"; v.style.cssText = "position:fixed;right:8px;bottom:6px;font-size:12px;opacity:.6;pointer-events:none;z-index:9"; document.body.append(v); }
