@@ -13,7 +13,12 @@ const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) 
 const status = t => { $("status-con").textContent = t; };
 const JANELA_CHAMADA = 30 * 60 * 1000;
 
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => {});
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("./sw.js").then(r => setInterval(() => r.update().catch(() => {}), 10 * 60000)).catch(() => {});
+  // quando sai versão nova, a tela se recarrega sozinha (a fila fica guardada no aparelho)
+  const tinha = !!navigator.serviceWorker.controller; let recarregou = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (tinha && !recarregou) { recarregou = true; location.reload(); } });
+}
 
 function novoCodigo() {
   const a = "abcdefghjkmnpqrstuvwxyz23456789"; let s = "";

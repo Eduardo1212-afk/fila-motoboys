@@ -1,9 +1,13 @@
 // Deixa o site instalável como app. Sempre busca a versão nova primeiro.
-const CACHE = "fila-v8";
+const CACHE = "fila-v9";
 self.addEventListener("install", e => self.skipWaiting());
 self.addEventListener("activate", e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))));
-  self.clients.claim();
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k))))
+    .then(() => self.clients.claim())
+    // versão nova instalada: recarrega a tela do BALCÃO aberta (a dos motoboys não é mexida)
+    .then(() => self.clients.matchAll({ type: "window", includeUncontrolled: true }))
+    .then(cs => Promise.all(cs.filter(c => /balcao\.html/.test(c.url) && "navigate" in c).map(c => c.navigate(c.url).catch(() => {}))))
+    .catch(() => {}));
 });
 self.addEventListener("fetch", e => {
   const u = new URL(e.request.url);
@@ -24,6 +28,7 @@ self.addEventListener("notificationclick", e => {
 
 // Avisos que chegam pelo servidor (funcionam com a tela bloqueada)
 self.addEventListener("push", e => {
+  try { self.registration.update(); } catch (x) {}
   let d = null;
   try { d = e.data ? e.data.json() : null; } catch (x) { d = null; }
   if (d && d.t === "chamar") {
